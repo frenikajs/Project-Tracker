@@ -1,0 +1,37 @@
+-- ============================================================
+-- Project Tracker — Expansion pack link
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.expansionLink — where this project's expansion pack is sold or
+--      downloaded. Shown on the form only when the Expansion Pack box is
+--      ticked, and only for the types that can have one.
+--
+-- WHY IT IS A SEPARATE COLUMN AND NOT PART OF `listing`:
+--
+-- `Details.listing` is THE Etsy listing for the product itself — it is what the
+-- Definition of Done gates on, what the pretty /go/etsy link redirects to, and
+-- what becomes the buy button on frenikadevon's puzzle shelf. An expansion is a
+-- second, different product with its own URL; putting it in the same field
+-- would make every one of those readers point at the wrong thing half the time.
+--
+-- `Details.expansion` (the boolean, from sql/004) says an expansion EXISTS.
+-- This says where it is. The boolean stays the switch: the field is revealed by
+-- it and hidden again when it is cleared.
+--
+-- NOT for elimination puzzles. Puzzles don't get expansion packs — the checkbox
+-- itself is hidden for those types (unless already ticked, so a stray value can
+-- still be cleared), and so is this field.
+--
+-- NOT part of the Definition of Done and NOT part of the isIncomplete badge:
+-- most projects have no expansion at all, so requiring a link would badge the
+-- whole board. Same reasoning as patreonListing (sql/021) and specialPage
+-- (sql/023).
+--
+-- VARCHAR(250) matches `listing`, `patreonListing` and `sequenceLink` — the
+-- other product-URL columns, and a width already proven adequate for an Etsy
+-- listing URL with its tracking parameters attached.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN expansionLink VARCHAR(250) NULL AFTER specialPage;

@@ -1,0 +1,27 @@
+-- ============================================================
+-- Project Tracker - Align ProductTypes' collation with the rest of the schema
+-- Run against: dbs15601515
+--
+-- OPTIONAL / HYGIENE. The app no longer depends on this: the Types endpoint was
+-- changed to stop comparing Details.productType to ProductTypes.typeName in
+-- SQL, so a mismatch can't break it any more.
+--
+-- Why it's still worth doing: sql/016 created ProductTypes with a bare
+-- "DEFAULT CHARSET=utf8mb4", which MySQL 8 resolves to utf8mb4_0900_ai_ci,
+-- while the original tables are typically utf8mb4_general_ci. Any FUTURE query
+-- that joins those two string columns would hit "Illegal mix of collations".
+--
+-- 1. Find out what the other tables actually use:
+--
+--      SELECT TABLE_NAME, TABLE_COLLATION
+--      FROM information_schema.TABLES
+--      WHERE TABLE_SCHEMA = DATABASE()
+--        AND TABLE_NAME IN ('ProductTypes', 'Details', 'Todos', 'Projects');
+--
+-- 2. If ProductTypes already matches Details, skip this file entirely.
+--
+-- 3. Otherwise substitute Details' collation below and run it. The line as
+--    written assumes utf8mb4_general_ci, which is the common case.
+-- ============================================================
+
+ALTER TABLE ProductTypes CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;

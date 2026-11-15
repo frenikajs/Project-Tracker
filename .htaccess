@@ -1,4 +1,81 @@
+# ── MCP connector support (mcp.php + oauth.php) ───────────────────────────────
+# Apache on shared hosting (CGI/FastCGI) strips the Authorization header before
+# PHP sees it, because it's reserved for the server's own auth. mcp.php needs it
+# — Claude's MCP connector sends its token as "Authorization: Bearer ...". Both
+# mechanisms below re-inject it; hosts vary in which one takes effect, and
+# having both is harmless.
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# MultiViews makes Apache content-negotiate extensionless paths, which makes
+# /.well-known/... answer 300 instead of reaching the rewrites below.
+Options -MultiViews
+
 RewriteEngine On
+
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# OAuth discovery, used by the claude.ai web connector. Clients fetch these
+# extensionless well-known paths; some append the resource path
+# (/.well-known/oauth-authorization-server/mcp.php), so the trailing segment is
+# optional in both rules. Targets must be ROOT-RELATIVE (leading slash) — written
+# bare they resolve against whichever directory the request landed in.
+# These MUST stay above the SPA fallback, or the fallback swallows them.
+RewriteRule ^\.well-known/oauth-authorization-server(/.*)?$ /oauth.php?op=as-metadata [L]
+RewriteRule ^\.well-known/oauth-protected-resource(/.*)?$   /oauth.php?op=pr-metadata [L]
+
+# ── Response hardening ────────────────────────────────────────────────────────
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# ── Scripts and stylesheets: cache for a year, never re-ask ───────────────────
+# Without this the host sent no cache headers, so every reload re-asked the
+# server about every script; when the shared package stalls, one of those checks
+# (a 304 for js/csrf.js) held the board blank for 16s on 2026-10-16. Safe
+# because every page links them with ?v=<filemtime> (login.html with a
+# hand-bumped string), so an upload is a new URL. A page that links a .js or
+# .css WITHOUT ?v= would show a stale copy for up to a year.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
+
+# Text is sent compressed (project-form.js is ~200 KB raw). AddOutputFilterByType
+# lives in mod_filter on Apache 2.4, so both modules are checked: without the
+# guard, a missing module is a 500 on every request.
+<IfModule mod_filter.c>
+    <IfModule mod_deflate.c>
+        AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/json image/svg+xml
+    </IfModule>
+</IfModule>
+
+# ── Deny web access to files that are repo/deploy artifacts, not app surface ──
+# Migrations, SQL, docs, Composer manifests and any dotfile directory (.git)
+# have no reason to be fetchable, and several of them describe or alter the
+# schema. config/ is denied separately by config/.htaccess.
+<FilesMatch "\.(sql|md|json|lock|dist)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# uploads/ holds product images that may show a product before it launches;
+# they are served only through the authenticated api/project-image.php.
+# lib/ is PHP that only other PHP includes; requesting it directly ran it
+# (lib/app-password.php connected to the database) for anyone who asked.
+# scripts/ holds CLI-only tools (scripts/seed_registry.php).
+RewriteRule ^(sql|docs|vendor|uploads|lib|scripts)/ - [F,L]
+RewriteRule (^|/)\. - [F,L]
 
 # ── API routing ───────────────────────────────────────────────────────────────
 
@@ -19,6 +96,16 @@ RewriteRule ^api/auth/([a-z]+)/?$       api/auth.php?action=$1  [L,QSA]
 
 # GET /api/health
 RewriteRule ^api/health/?$              api/health.php          [L,QSA]
+
+# POST /api/landing-page  — create a project's landing page on frenikadevon.com
+RewriteRule ^api/landing-page/?$        api/landing-page.php    [L,QSA]
+
+# GET|POST /api/utm-links  — the project's campaign links
+RewriteRule ^api/utm-links/?$           api/utm-links.php       [L,QSA]
+
+# GET /api/listing-link  — where one pretty link redirects to. Called by
+# frenikadevon.com's /go redirector, not by this app's own JS.
+RewriteRule ^api/listing-link/?$        api/listing-link.php    [L,QSA]
 
 # ── SPA fallback ──────────────────────────────────────────────────────────────
 # For any request that is not a real file or directory, serve index.php

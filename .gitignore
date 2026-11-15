@@ -1,3 +1,14 @@
 # PHP / general
 *.log
 config/db.php
+config/mcp.php
+config/integrations.php
+config/password.php
+config/password.php.tmp
+config/db - Copy.php
+
+# IDE / local artifacts
+.vs/
+
+# Uploaded product images (content, not code) — see config/project-images.php
+uploads/

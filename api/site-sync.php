@@ -1,0 +1,209 @@
+<?php
+require_once __DIR__ . '/../config/auth_check.php';
+requireAuth();
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/dod.php';            // isEliminationPuzzleType() / canonicalProductType()
+require_once __DIR__ . '/../config/pretty-links.php';   // prettyLinkFor()
+require_once __DIR__ . '/../config/puzzle-vault.php';   // PUZZLE_LANDING_PAGE, normalizeEliminationType(), normalizeDifficulty()
+require_once __DIR__ . '/../lib/project-images.php';
+require_once __DIR__ . '/../lib/utm.php';               // generateUtmLinks()
+require_once __DIR__ . '/../lib/outbound.php';          // outboundExec() — cap, cool-down
+
+header('Content-Type: application/json');
+
+// ── /api/site-sync.php — publish this project to the public sites on SAVE ────
+//
+//   POST {projectId: 12}
+//
+// Called by js/project-form.js after every successful Save, and after a product
+// image upload, so one Save is the whole job: the owner never presses a second
+// button to get a puzzle onto /puzzles, hello and experiences.frenikadevon.com.
+//
+// Posts the project's CURRENT state to frenikadevon's catalog-sync-api.php,
+// which upserts it (this tracker wins over hand edits there, by the owner's
+// choice) — a puzzle's /puzzles shelf card plus the catalog every other page
+// reads. RELEASE DATES ARE NOT ACTED ON HERE: the item goes over with its Etsy
+// release date and each page decides at render time whether it is out yet, so
+// a future date goes live on the day with no scheduled job.
+//
+// Only elimination puzzles and the mystery types are synced; any other type
+// answers {synced:false, skipped:…}. A project missing something the public card
+// needs answers {synced:false, needs:[…]} — not an error, because the save
+// itself succeeded and a half-finished project is normal. BEST-EFFORT like
+// api/marketing-sync.php: the form shows the outcome as a toast and never fails
+// the save over it.
+//
+// Sends, all from fields the project already has:
+//     title        ← Projects.projectName
+//     description  ← Details.blurb
+//     link         ← /go/etsy/<slug> — the pretty link, so a relisted product
+//                    needs no resync to keep working
+//     releaseDate  ← Projects.releaseDate (the Etsy date, as the shelf uses)
+//     type, difficulty (puzzles only)
+//     images       ← the `square` (hello tile) and `poster` (shelf, 4:5) cuts
+//                    from config/project-images.php, when uploaded
+
+// The mystery product types (sql/031's Mystery family). Matched after
+// canonicalProductType(), so a renamed type still syncs.
+const SITE_SYNC_MYSTERY_TYPES = ['Printable Mystery', 'Online Mystery', 'Interactive Mystery', 'Combo Mystery'];
+
+function syncOut(array $body, int $status = 200): void {
+    http_response_code($status);
+    echo json_encode($body);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') syncOut(['error' => 'Method not allowed'], 405);
+$projectId = (int) ((json_decode(file_get_contents('php://input'), true) ?: [])['projectId'] ?? 0);
+if ($projectId <= 0) syncOut(['error' => 'projectId is required'], 400);
+
+try {
+    $stmt = $pdo->prepare(
+        'SELECT p.projectID, p.projectName, p.slug, p.releaseDate, d.*
+           FROM Projects p
+           LEFT JOIN Details d ON d.projectID = p.projectID
+          WHERE p.projectID = ?'
+    );
+    $stmt->execute([$projectId]);
+    $project = $stmt->fetch();
+} catch (PDOException $e) {
+    syncOut(['error' => 'Failed to load the project'], 500);
+}
+if (!$project) syncOut(['error' => 'Project not found'], 404);
+
+// Free gift page + /mystery shelf (sql/038). Read tolerantly: before that
+// migration the columns are simply absent from d.*.
+$freeOn       = in_array($project['freeOn'] ?? '', ['puzzles', 'mystery'], true) ? $project['freeOn'] : '';
+$mysteryShelf = !empty($project['mysteryShelf']);
+
+$type = canonicalProductType($project['productType'] ?? '');
+$kind = isEliminationPuzzleType($type) ? 'puzzle'
+      : (in_array($type, SITE_SYNC_MYSTERY_TYPES, true) ? 'mystery' : '');
+// The product line offers a shelf too (SHELF_PRODUCT_LINES in config/registry.php).
+// A Simply Creative Games project someone put on the /mystery shelf publishes as
+// a mystery whatever its type. A Simply Creative Puzzles project of another type
+// is NOT auto-published here: its card goes on through the + (api/puzzle-listing.php),
+// so a Save never lists a product nobody chose to list.
+if ($kind === '' && $mysteryShelf) {
+    try {
+        require_once __DIR__ . '/../lib/registry.php';
+        if (schemaHasColumn($pdo, 'Projects', 'channelID')) {
+            $cs = $pdo->prepare('SELECT c.slug FROM Projects p JOIN Channels c ON c.channelID = p.channelID WHERE p.projectID = ?');
+            $cs->execute([$projectId]);
+            if (shelfForProductLine((string)$cs->fetchColumn()) === 'mystery') $kind = 'mystery';
+        }
+    } catch (Throwable $e) { /* no registry: type alone decides, as before */ }
+}
+
+// AN ONLINE PUZZLE'S SHELF IS THE PUZZLE DESK, never /puzzles (isDeskType(),
+// lib/puzzle-desk.php). It is listed there by the + on the form's Desk row; once
+// it is, every Save re-copies the synced fields (name, blurb, Etsy link, release
+// date, difficulty, elimination type) so the tracker wins over a hand edit, the
+// way catalog-sync-api.php does for the other sites. Not listed yet = nothing to
+// do and nothing to say. Best-effort, like the rest of this endpoint.
+if (isDeskType($project['productType'] ?? '')) {
+    require_once __DIR__ . '/../lib/linked-db.php';
+    require_once __DIR__ . '/../lib/puzzle-desk.php';
+    try {
+        $vault = linkedDb('puzzle');
+        $code  = normalizePuzzleCode($project['accessCode'] ?? '');
+        $row   = deskCaseForCode($vault, $code);
+        $state = deskCaseState($row);
+        if (!$state['listed']) syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Not on the Puzzle Desk yet — the + on its row lists it.']);
+        if (!$state['valid'])  syncOut(['ok' => true, 'synced' => false, 'kind' => 'desk', 'needs' => [deskListingNeeds($project, $state, $code)[0] ?? 'a valid playable case']]);
+        $fields = deskListingFields($project, $projectId);
+        if ($fields['etsy_url'] === '' || $fields['blurb'] === '') {
+            syncOut(['ok' => true, 'synced' => false, 'kind' => 'desk', 'needs' => array_values(array_filter([
+                $fields['etsy_url'] === '' ? 'a slug' : null, $fields['blurb'] === '' ? 'the Blurb' : null]))]);
+        }
+        deskWriteListing($vault, (int) $row['id'], $fields, false);
+        syncOut(['ok' => true, 'synced' => true, 'kind' => 'desk',
+                 'released' => $fields['release_date'] === '' || $fields['release_date'] <= deskToday(),
+                 'releaseDate' => $fields['release_date']]);
+    } catch (Throwable $e) {
+        syncOut(['ok' => false, 'synced' => false, 'error' => 'the Puzzle Desk could not be updated ('
+            . (linkedDbConfigured('puzzle') ? 'the Puzzles database did not answer' : 'no Puzzles database settings') . ')'], 502);
+    }
+}
+if ($kind === '') syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Only elimination puzzles and mysteries are published to the sites.']);
+
+$slug  = strtolower(trim((string) ($project['slug'] ?? '')));
+$blurb = trim((string) ($project['blurb'] ?? ''));
+$needs = [];
+if ($slug === '' || !preg_match('/^[a-z0-9-]+$/', $slug)) $needs[] = 'a slug';
+// A freebie is given away by email, so it has no Etsy listing to link to.
+if ($freeOn === '' && trim((string) ($project['listing'] ?? '')) === '') $needs[] = 'the Etsy Listing';
+if ($blurb === '')                                         $needs[] = 'the Blurb';
+if ($needs) syncOut(['ok' => true, 'synced' => false, 'kind' => $kind, 'needs' => $needs]);
+
+$integrations = __DIR__ . '/../config/integrations.php';
+if (!is_file($integrations)) syncOut(['ok' => false, 'synced' => false, 'error' => 'config/integrations.php is missing on this server — upload it.'], 500);
+require_once $integrations;
+$api = defined('FRENIKADEVON_CATALOG_SYNC_API') ? FRENIKADEVON_CATALOG_SYNC_API : 'https://frenikadevon.com/catalog-sync-api.php';
+
+$release = substr(trim((string) ($project['releaseDate'] ?? '')), 0, 10);
+$images  = [];
+// Both cuts for every kind: the square for hello, the 4:5 poster for the
+// /puzzles and /mystery shelves and the free-gift art. The site skips
+// re-writing an image whose bytes haven't changed.
+foreach (['square', 'poster'] as $size) {
+    $path = projectImagePath($projectId, $size);
+    if (is_file($path)) $images[$size] = ['data' => base64_encode((string) file_get_contents($path))];
+}
+
+$payload = [
+    'slug' => $slug,
+    'kind' => $kind,
+    'item' => [
+        'title'       => trim((string) $project['projectName']),
+        'description' => $blurb,
+        'link'        => $freeOn !== '' && trim((string) ($project['listing'] ?? '')) === '' ? '' : prettyLinkFor('etsy', $slug),
+        'freeOn'       => $freeOn,         // '' | 'puzzles' | 'mystery'
+        'mysteryShelf' => $mysteryShelf,
+        'theme'        => trim((string) ($project['theme'] ?? '')),
+        'releaseDate' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $release) ? $release : '',
+        'type'        => $kind === 'puzzle' ? normalizeEliminationType($project['eliminationType'] ?? '') : '',
+        'difficulty'  => $kind === 'puzzle' ? normalizeDifficulty($project['difficulty'] ?? '') : '',
+    ],
+    'images' => (object) $images,
+];
+
+$ch = curl_init($api);
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST           => true,
+    CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+    CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'X-Api-Token: ' . FRENIKADEVON_LANDING_TOKEN],
+    CURLOPT_CONNECTTIMEOUT => 5,
+    CURLOPT_TIMEOUT        => 30,   // carries up to two images
+]);
+// Best-effort, after every Save: skipped while frenikadevon is struggling.
+[$body, $error, $status] = outboundExec($ch, $api, OUTBOUND_BACKGROUND);
+curl_close($ch);
+
+$remote = $body === false ? null : json_decode((string) $body, true);
+if (!is_array($remote) || empty($remote['ok'])) {
+    syncOut(['ok' => false, 'synced' => false, 'error' => is_array($remote) && isset($remote['error'])
+        ? 'frenikadevon: ' . $remote['error']
+        : ($error !== '' ? 'Could not reach frenikadevon: ' . $error : 'frenikadevon returned HTTP ' . $status)], 502);
+}
+
+// A puzzle's campaign links become honest the moment its card first lands on
+// the shelf — the same moment api/puzzle-listing.php builds them for the +.
+$utm = 0;
+if ($kind === 'puzzle' && !empty($remote['added'])) {
+    try { $utm = generateUtmLinks($pdo, $projectId, PUZZLE_LANDING_PAGE, $slug); } catch (PDOException $e) { $utm = 0; }
+}
+
+syncOut([
+    'ok'          => true,
+    'synced'      => true,
+    'kind'        => $kind,
+    'added'       => !empty($remote['added']),
+    'released'    => !empty($remote['released']),
+    'releaseDate' => (string) ($remote['releaseDate'] ?? ''),
+    'freeOn'      => $freeOn,
+    'mysteryShelf' => $mysteryShelf,
+    'hasImage'    => !empty($images),
+    'utmGenerated' => $utm,
+]);

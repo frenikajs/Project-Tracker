@@ -1,0 +1,43 @@
+-- ============================================================
+-- Project Tracker — Host Pack (printable mysteries)
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.hostPack     — a printable mystery ships with an optional Host
+--      Pack: the extra host-side bundle (invitations, signage, name badges,
+--      the works) sold as its own product. The boolean says one EXISTS.
+--   2. Details.hostPackLink — where it is sold or downloaded.
+--
+-- This is Expansion Pack's twin, deliberately: same boolean-reveals-a-link
+-- shape, same reasoning, different product type. A host pack is NOT an
+-- expansion — an expansion adds to the game, a host pack adds to the hosting —
+-- and a project can plausibly have both, so folding them into one flag would
+-- lose whichever was ticked second.
+--
+-- WHY IT IS A SEPARATE COLUMN AND NOT PART OF `listing`:
+--
+-- Same reason as expansionLink (sql/025). `Details.listing` is THE Etsy listing
+-- for the product itself — what the Definition of Done gates on, what the
+-- pretty /go/etsy link redirects to, and what becomes the buy button on
+-- frenikadevon's puzzle shelf. A host pack is a second, different product with
+-- its own URL.
+--
+-- PRINTABLE MYSTERIES ONLY. An elimination puzzle has nothing to host and an
+-- online mystery runs itself, so the checkbox is hidden for every other type
+-- (unless already ticked, so a stray value can still be cleared) and so is the
+-- field. That gate is client-side, exactly as Expansion Pack's is: the columns
+-- are written for every type, because productType is free text and a type can
+-- be renamed in Diagnostics without rewriting the rows behind it.
+--
+-- NOT part of the Definition of Done and NOT part of the isIncomplete badge:
+-- most projects have no host pack at all, so requiring a link would badge the
+-- whole board the day this runs. Same reasoning as expansionLink (sql/025),
+-- patreonListing (sql/021) and specialPage (sql/023).
+--
+-- VARCHAR(250) matches `expansionLink`, `listing` and `patreonListing` — the
+-- other product-URL columns.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN hostPack TINYINT(1) NOT NULL DEFAULT 0 AFTER expansionLink,
+    ADD COLUMN hostPackLink VARCHAR(250) NULL AFTER hostPack;

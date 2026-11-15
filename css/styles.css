@@ -1,25 +1,54 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap');
+
+/* ============================================================================
+   Frenika Devon brand system
+   Signature gradient: hot pink #ff4fb8 → purple #7b2ff7
+   Ink: plum #24112f · accents: teal #2ec4b6, sunny yellow #ffe45e
+   Voice: joyful, bold, unapologetic · shapes: rounded, pill, soft shadows
+   ============================================================================ */
 :root {
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-light: #eff6ff;
-  --success: #16a34a;
-  --error: #dc2626;
-  --bg: #f1f5f9;
+  /* Raw brand hues */
+  --pink: #ff4fb8;
+  --pink-strong: #e83fa6;
+  --pink-soft: #ffe6f4;
+  --purple: #7b2ff7;
+  --purple-strong: #6a25db;
+  --plum: #24112f;
+  --teal: #2ec4b6;
+  --yellow: #ffe45e;
+
+  --brand-gradient: linear-gradient(135deg, #ff4fb8 0%, #7b2ff7 100%);
+  --brand-gradient-hover: linear-gradient(135deg, #fb3fae 0%, #6a25db 100%);
+  --brand-gradient-soft: linear-gradient(135deg, #fff2f9 0%, #f4ecff 100%);
+
+  /* Semantic tokens (names kept so the whole app re-skins through the cascade) */
+  --primary: #8a35e8;            /* purple — links, focus, accents (readable on white) */
+  --primary-hover: #6a25db;
+  --primary-light: #f4ecff;
+  --accent: #e0389d;             /* pink — highlights, active chips */
+  --success: #12a150;
+  --error: #e5484d;
+  --bg: #faf6fb;                 /* warm off-white with a whisper of pink */
   --surface: #ffffff;
-  --border: #e2e8f0;
-  --border-focus: #93c5fd;
-  --text: #0f172a;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
-  --header-bg: #1e293b;
-  --header-text: #f8fafc;
-  --row-hover: #f8fafc;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --shadow: 0 4px 6px rgba(0, 0, 0, 0.07);
-  --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.15);
-  --radius: 8px;
-  --radius-sm: 4px;
-  --transition: 0.15s ease;
+  --border: #ece2f1;
+  --border-focus: #c9a5ff;
+  --text: #24112f;               /* plum ink */
+  --text-secondary: #6d5a78;
+  --text-muted: #a394ae;
+  --header-bg: #24112f;
+  --header-text: #fff7fb;
+  --row-hover: #fdf2fa;
+  --shadow-sm: 0 1px 2px rgba(36, 17, 47, 0.06), 0 1px 3px rgba(36, 17, 47, 0.07);
+  --shadow: 0 8px 22px rgba(36, 17, 47, 0.10);
+  --shadow-lg: 0 20px 45px rgba(36, 17, 47, 0.18);
+  --shadow-brand: 0 10px 24px rgba(255, 79, 184, 0.32);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --transition: 0.18s ease;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Poppins', 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * {
@@ -29,22 +58,40 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg);
+  font-family: var(--font-body);
+  background:
+    radial-gradient(1100px 520px at 100% -10%, rgba(255, 79, 184, 0.10), transparent 60%),
+    radial-gradient(1000px 520px at -10% 0%, rgba(123, 47, 247, 0.10), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 1.55;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-section-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Brand focus ring for keyboard users */
+:focus-visible {
+  outline: 3px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 /* ── Header ── */
 .app-header {
-  background: var(--header-bg);
+  background: var(--brand-gradient), var(--plum);
   color: var(--header-text);
   padding: 0 24px;
-  height: 60px;
+  min-height: 66px;
   display: flex;
   align-items: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 6px 22px rgba(123, 47, 247, 0.28);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -68,57 +115,67 @@ body {
 }
 
 .app-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(36, 17, 47, 0.25);
 }
 
 /* ── Buttons ── */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
   font-size: 0.875rem;
-  font-weight: 500;
-  border: 1px solid transparent;
+  font-weight: 600;
+  border: 1.5px solid transparent;
   cursor: pointer;
-  transition: background var(--transition), border-color var(--transition), color var(--transition);
+  transition: transform var(--transition), background var(--transition), border-color var(--transition), color var(--transition), box-shadow var(--transition);
   white-space: nowrap;
   text-decoration: none;
   line-height: 1.4;
 }
 
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--brand-gradient);
   color: #fff;
-  border-color: var(--primary);
+  border-color: transparent;
+  box-shadow: var(--shadow-brand);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  background: var(--brand-gradient-hover);
+  box-shadow: 0 12px 28px rgba(255, 79, 184, 0.42);
+  transform: translateY(-1px);
 }
 
 .btn-secondary {
   background: var(--surface);
-  color: var(--text-secondary);
-  border-color: var(--border);
+  color: var(--primary-hover);
+  border-color: var(--border-focus);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--row-hover);
-  border-color: #94a3b8;
-  color: var(--text);
+  background: var(--primary-light);
+  border-color: var(--purple);
+  color: var(--purple-strong);
 }
 
 .btn-success {
@@ -168,10 +225,11 @@ body {
   flex: 1;
   min-width: 200px;
   max-width: 480px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-pill);
   font-size: 0.9375rem;
+  font-family: var(--font-body);
   background: var(--surface);
   color: var(--text);
   transition: border-color var(--transition), box-shadow var(--transition);
@@ -179,8 +237,8 @@ body {
 
 .search-input:focus {
   outline: none;
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: var(--purple);
+  box-shadow: 0 0 0 4px rgba(123, 47, 247, 0.15);
 }
 
 .search-input::placeholder {
@@ -220,9 +278,9 @@ body {
 .table-container {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow);
 }
 
 .projects-table {
@@ -231,16 +289,54 @@ body {
 }
 
 .projects-table th {
-  background: #f8fafc;
-  padding: 11px 16px;
+  background: var(--brand-gradient-soft);
+  padding: 13px 18px;
   text-align: left;
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.08em;
+  color: var(--purple-strong);
+  border-bottom: 2px solid var(--border);
 }
+
+/* Sortable headers. The caret is a ::after so the label never shifts when the
+   sort changes: the column reserves the arrow's width whether or not it is the
+   active one, and only the glyph appears. */
+.projects-table th[data-sort] {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.projects-table th[data-sort]:hover,
+.projects-table th[data-sort]:focus-visible {
+  color: var(--text);
+  outline: none;
+}
+
+.projects-table th[data-sort]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--border-focus);
+}
+
+/* The arrows are the LITERAL characters, not CSS hex escapes: this file is
+   UTF-8, and an escape like \2191 is one editor slip away from becoming the
+   digits it is made of — which is exactly how "ETSY RELEASE 91" got onto the
+   page. The gap before them comes from margin-left, not from letter-spacing,
+   which the header rule applies to every glyph including these. */
+.projects-table th[data-sort]::after {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  margin-left: 4px;
+  letter-spacing: 0;
+  font-size: 0.85em;
+  text-align: right;
+  opacity: 0.55;
+}
+
+.projects-table th[data-sort-dir="asc"]::after  { content: '↑'; opacity: 1; }
+.projects-table th[data-sort-dir="desc"]::after { content: '↓'; opacity: 1; }
 
 .projects-table td {
   padding: 14px 16px;
@@ -259,7 +355,7 @@ body {
 }
 
 .project-row:hover {
-  background: #f0f9ff;
+  background: var(--row-hover);
 }
 
 .project-row:active {
@@ -361,13 +457,67 @@ body {
 }
 
 .modal {
+  position: relative;
   background: var(--surface);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   width: 100%;
   max-width: 460px;
   overflow: hidden;
   animation: modalIn 0.18s ease;
+  /* Never taller than the screen. It used to grow with its content, and with
+     overflow hidden a tall form (Registry's giveaway, a JSON import on a short
+     laptop) simply lost its top and bottom: fields past the edge could not be
+     reached at all. Header and footer stay put; the middle scrolls. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);   /* the overlay's 24px padding, twice */
+  max-height: calc(100dvh - 48px);
+}
+
+/* Forms with several fields per row (Registry, the link lists) need more room
+   than a confirm-sized dialog. */
+.modal.modal-wide {
+  max-width: 680px;
+}
+
+.modal > .modal-header,
+.modal > .modal-footer,
+.modal > form > .modal-footer {
+  flex-shrink: 0;
+}
+
+/* Whatever sits between header and footer — a .modal-body, a view wrapper
+   (#actionView / #summaryView) or a <form> holding body + footer — takes the
+   remaining height and scrolls instead of being clipped. */
+.modal > :not(.modal-header):not(.modal-footer) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal > form > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Brand accent bar across the top of every modal */
+.modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--brand-gradient);
+  z-index: 1;
 }
 
 @keyframes modalIn {
@@ -414,6 +564,9 @@ body {
 .modal-body {
   padding: 24px 20px;
 }
+
+/* .modal-scroll (Platform Links) is now what every .modal does; the class is
+   kept on that dialog but needs no rules of its own. */
 
 .modal-footer {
   display: flex;
@@ -541,9 +694,9 @@ body {
   max-width: 580px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   padding: 32px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow);
 }
 
 .form-group {
@@ -562,12 +715,53 @@ body {
   color: var(--error);
 }
 
+.form-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--text-muted, #6b7280);
+}
+
+/* Codes are stored uppercase (api/details.php normalizes on write); show them
+   that way as you type so the field never looks different from what is saved. */
+.form-input-code {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Two fields side by side — the escape room's beta window (start / end) and its
+   early release (date / price). Stacks on a phone, where two date pickers in
+   one row would each be too narrow to read. */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+@media (max-width: 560px) {
+  .form-row-2 { grid-template-columns: 1fr; gap: 10px; }
+}
+
+/* A small caption above an input inside one form group ("Starts" / "Ends"). */
+.form-sublabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-muted, #6b7280);
+}
+
+/* A number that is only ever a few digits (Room #) doesn't need the full row. */
+.form-input-short {
+  max-width: 140px;
+}
+
 .form-input {
   width: 100%;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
+  padding: 11px 15px;
+  border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 0.9375rem;
+  font-family: var(--font-body);
   color: var(--text);
   background: var(--surface);
   transition: border-color var(--transition), box-shadow var(--transition);
@@ -575,8 +769,8 @@ body {
 
 .form-input:focus {
   outline: none;
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: var(--purple);
+  box-shadow: 0 0 0 4px rgba(123, 47, 247, 0.15);
 }
 
 .form-input.input-error {
@@ -584,7 +778,7 @@ body {
 }
 
 .form-input.input-error:focus {
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+  box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.15);
 }
 
 .field-error {
@@ -608,6 +802,62 @@ body {
 .btn-browse {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+/* Copy-the-pretty-link button beside a listing field. Square and emoji-sized:
+   it sits in the same .input-with-btn flex row as Browse…, but carries one
+   glyph, so a fixed width keeps it from stretching to the label's width and
+   from resizing when it swaps 📋 for ✓. */
+.btn-copy-pretty {
+  flex: 0 0 auto;
+  width: 42px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.btn-copy-pretty:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-copy-pretty.is-copied {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+/* The link itself, under the field. Monospace and wrapping (unlike .utm-url,
+   which ellipsises) — this one is short by design, and seeing it whole is the
+   point of the feature. */
+.pretty-link-hint {
+  display: block;
+  margin-top: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pretty-link-hint.is-muted {
+  font-family: inherit;
+  font-size: 0.8125rem;
+}
+
+/* Typed but not saved: the link resolves to the OLD listing until you save. */
+.pretty-link-hint.is-stale {
+  color: var(--accent);
+}
+
+/* Same button inside a summary row, which is a baseline-aligned flex line:
+   smaller, and pulled onto the text's centre rather than its baseline. */
+.summary-copy-pretty {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 32px;
+  height: 28px;
+  font-size: 0.85rem;
 }
 
 .new-option-area {
@@ -771,17 +1021,48 @@ body {
   padding-top: 8px;
 }
 
-/* ── Segmented toggle (Online Sequence / Online Puzzle) ── */
+/* ── Segmented toggle (the Type picker on the project form) ──
+   Types are managed data (Diagnostics > Types), so this has to hold any number
+   of options of any length — it started as a two-option toggle and is now six.
+   Hence: it WRAPS instead of running off the edge of the form column, and the
+   1px gaps over a border-coloured background draw the dividers, which a
+   border-left on each option cannot do once rows wrap (the first option of
+   every new row would wear a stray divider). Options stretch to fill their row
+   and share its height, so a two-line label no longer leaves a short pill
+   sitting next to a tall one. */
+/* ── Type control (form) ──
+   A parent dropdown, with a `.segmented` row of ONLY that parent's children
+   beneath it (sql/031). The select sits tight above the row so the two read as
+   one control rather than two unrelated fields. A parent with no children hides
+   the row entirely — an empty bordered strip reads as a control that failed to
+   load, not one with nothing to offer.
+
+   The select itself carries NO styling of its own: it is `.form-input
+   .form-select`, exactly like the Difficulty dropdown, so the two read as the
+   same kind of control. The gap below it therefore sits on the child row, not
+   on the select. */
+#productTypeToggle {
+  margin-top: 8px;
+}
+
 .segmented {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  max-width: 100%;
+  /* Shows through the gaps as the dividers between options. */
+  background: var(--border);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background: var(--surface);
 }
 
 .segmented-option {
   position: relative;
+  display: flex;
+  /* Grow to fill the row, but never force the row wider than the form. */
+  flex: 1 1 auto;
+  min-width: 118px;
   cursor: pointer;
   user-select: none;
 }
@@ -793,20 +1074,22 @@ body {
 }
 
 .segmented-option span {
-  display: block;
-  padding: 9px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 9px 14px;
+  background: var(--surface);
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
   color: var(--text-secondary);
   transition: background var(--transition), color var(--transition);
 }
 
-.segmented-option + .segmented-option span {
-  border-left: 1px solid var(--border);
-}
-
 .segmented-option input:checked + span {
-  background: var(--primary);
+  background: var(--brand-gradient);
   color: #fff;
 }
 
@@ -854,6 +1137,7 @@ body {
 .modal-body-scroll {
   max-height: 65vh;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 16px;
 }
 
@@ -903,6 +1187,12 @@ body {
   border-bottom: none !important;
 }
 
+/* A summary row, flag or whole section with nothing in it (js/main.js
+   hideEmptySummaryFields()). */
+.summary-empty {
+  display: none !important;
+}
+
 /* ── Toast ── */
 .toast {
   position: fixed;
@@ -926,27 +1216,44 @@ body {
   opacity: 1;
 }
 
-.toast-success { background: #15803d; color: #fff; }
-.toast-error   { background: #b91c1c; color: #fff; }
-.toast-info    { background: #1e293b; color: #fff; }
+.toast { font-family: var(--font-display); }
+.toast-success { background: var(--success); color: #fff; }
+.toast-error   { background: var(--error); color: #fff; }
+.toast-info    { background: var(--plum); color: #fff; }
 
 /* ── Header actions group ── */
 .header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .btn-ghost {
-  background: none;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
 }
 
-.btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.4);
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+/* A primary button on the gradient header becomes a white pill so it stands out
+   (applies to header Save, "+ New Project", etc.). */
+.app-header .btn-primary {
+  background: #fff;
+  color: var(--purple-strong);
+  box-shadow: 0 4px 12px rgba(36, 17, 47, 0.18);
+}
+
+.app-header .btn-primary:hover:not(:disabled) {
+  background: #fff;
+  color: var(--pink-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 7px 18px rgba(36, 17, 47, 0.26);
 }
 
 /* ── Login page ── */
@@ -1009,7 +1316,7 @@ body {
 
 /* ── Diagnostics page ── */
 .diag-container {
-  max-width: 640px;
+  max-width: 960px;
 }
 
 .diag-section {
@@ -1033,6 +1340,24 @@ body {
   line-height: 1.5;
 }
 
+.pw-warning { color: var(--error); }
+.pw-history { margin-top: 18px; overflow-x: auto; }
+.pw-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.pw-history-table th,
+.pw-history-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.pw-history-table td:last-child { white-space: normal; word-break: break-all; }
+.pw-ok   { color: var(--success); }
+.pw-fail { color: var(--error); font-weight: 600; }
+
 .diag-add-row {
   display: flex;
   gap: 8px;
@@ -1041,6 +1366,23 @@ body {
 
 .diag-add-row .form-input {
   flex: 1;
+}
+
+/* The parent picker sits beside the name box, but the NAME is the field being
+   filled in — keep the select to its own content width so it can't take half
+   the row. Same for the one in the inline editor. */
+.diag-add-row select.form-input,
+.diag-edit-parent {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 150px;
+}
+
+/* The parent's name ahead of a child type in the Types list, so the hierarchy
+   reads at a glance without indenting rows that are also drag-reorderable. */
+.diag-type-parent {
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .diag-list {
@@ -1105,6 +1447,188 @@ body {
   min-width: 0;
 }
 
+/* Type picker used both to assign a type and to filter the template list. */
+.diag-type-select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 150px;
+}
+
+.diag-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.diag-filter-row .form-label {
+  margin: 0;
+}
+
+/* Which types a to-do template belongs to, shown on every template row. */
+.diag-type-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 45%;
+}
+
+.diag-type-badge {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--primary);
+  background: var(--primary-light);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+/* Special projects is a scope, not a type — outlined in the accent pink so a
+   template that fires on the exceptions can't be read as one scoped to a
+   product type. */
+.diag-type-badge-special {
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
+
+/* The field that ticks the to-do by itself (Todos.linkedField) — not a scope,
+   so it is styled apart from the type badges beside it. */
+.diag-type-badge-link {
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+/* "All types" is the absence of a link, so it reads as a note, not a tag. */
+.diag-type-badge-all {
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px dashed var(--border);
+}
+
+/* Tick one or more types; none ticked means the item applies everywhere. */
+.diag-type-picker {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.diag-type-picker-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.diag-type-picker-empty {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.diag-type-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.diag-type-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.diag-type-check input {
+  cursor: pointer;
+}
+
+/* The last box isn't a type, so it is set off from the ones that are. The rule
+   is a left border rather than a gap, which wrapping would swallow. */
+.diag-type-check-special {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+  color: var(--accent);
+}
+
+/* Inside an editing row the checkboxes sit between the text input and the
+   buttons, so they must not push the actions off the end. */
+.diag-edit-types {
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+
+/* Editing a to-do template: a tinted panel of labelled fields stacked top to
+   bottom, so the text gets the full width and the type boxes wrap across it
+   instead of running down the page one per line. */
+.diag-todo-row.diag-todo-edit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin: 8px 0;
+  padding: 18px 20px;
+  background: var(--primary-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.diag-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.diag-edit-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.diag-todo-edit .diag-edit-input {
+  width: 100%;
+  background: var(--surface);
+}
+
+.diag-todo-edit .diag-edit-types {
+  max-width: 100%;
+  gap: 8px 18px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.diag-todo-edit .diag-link-select {
+  width: auto;
+  min-width: 240px;
+  max-width: 100%;
+  align-self: flex-start;
+  background-color: var(--surface);
+}
+
+.diag-todo-edit .diag-todo-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.diag-type-meta {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .diag-empty {
   text-align: center;
   color: var(--text-secondary);
@@ -1112,9 +1636,198 @@ body {
   padding: 24px 0;
 }
 
+/* ── Diagnostics > Database ── */
+.db-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.db-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+.db-status-ok    { color: var(--success); }
+.db-status-ok    .db-status-icon { background: var(--success); }
+.db-status-warn  { color: #b45309; }
+.db-status-warn  .db-status-icon { background: #d97706; }
+.db-status-error { color: var(--error); }
+.db-status-error .db-status-icon { background: var(--error); }
+
+.db-run-error {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--error);
+  word-break: break-word;
+}
+
+.db-migrations {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.db-migration {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+
+.db-migration-file {
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-bottom: 4px;
+  word-break: break-all;
+}
+
+.db-missing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.db-missing-list li { padding: 2px 0; word-break: break-word; }
+
+.db-kind {
+  display: inline-block;
+  min-width: 56px;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.db-actions { margin-top: 16px; }
+
+/* ── Diagnostics on a phone ──
+   A row is one flex line of handle + name + badges/counts + buttons, and every
+   part of it except the name is flex-shrink:0 — so on a narrow screen the name
+   is the only thing left to squeeze and `word-break: break-word` breaks it to
+   one letter per line. Below 640px the row becomes a grid: the name gets the
+   full width, the badges and the buttons share the line under it. */
+@media (max-width: 640px) {
+  .diag-container {
+    max-width: 100%;
+  }
+
+  .diag-section {
+    padding: 20px 16px;
+  }
+
+  .diag-todo-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "handle text text"
+      "handle meta actions";
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 10px;
+  }
+
+  .diag-drag-handle {
+    grid-area: handle;
+  }
+
+  .diag-todo-text {
+    grid-area: text;
+    min-width: 0;
+  }
+
+  /* Both of these sit in the same slot — a template row has badges, a type row
+     has its counts — and neither is right-aligned any more now that it leads
+     its own line. */
+  .diag-type-badges,
+  .diag-type-meta {
+    grid-area: meta;
+    max-width: 100%;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+
+  .diag-todo-actions {
+    grid-area: actions;
+    justify-self: end;
+  }
+
+  /* An editing row holds different children (input, type checkboxes, buttons)
+     and a type row has no checkboxes at all, so it stacks rather than trying to
+     fill the grid areas above. */
+  .diag-todo-row.is-editing {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .diag-todo-row.is-editing .diag-edit-types {
+    max-width: 100%;
+  }
+
+  .diag-todo-row.is-editing .diag-todo-actions {
+    justify-content: flex-end;
+  }
+
+  /* The label and the select are a pair; stacking them wastes a line. */
+  .diag-filter-row .diag-type-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+/* Narrower still: a badge can't shrink (it has to read as one tag, not an
+   ellipsis), so two of them plus Edit and Delete no longer share a line —
+   give the badges a line of their own rather than letting them run under the
+   buttons. */
+@media (max-width: 420px) {
+  .diag-todo-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "handle text"
+      "handle meta"
+      "handle actions";
+  }
+
+  .diag-todo-row .diag-todo-text,
+  .diag-todo-row .diag-type-badges,
+  .diag-todo-row .diag-type-meta {
+    grid-column: 2;
+  }
+
+  .diag-todo-actions {
+    grid-column: 2;
+  }
+}
+
 .btn-sm {
   padding: 5px 10px;
   font-size: 0.75rem;
+}
+
+/* Import Tasks / Import Content, under the Marketing card's flags, and
+   Import Dates, under the Important Dates list. */
+.linked-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.linked-import-actions .btn {
+  flex: 1 1 0;
 }
 
 .btn-danger {
@@ -1137,6 +1850,34 @@ body {
 .form-layout .form-container {
   flex: 1;
   min-width: 0;
+}
+
+/* Right-hand workflow sidebar: Status / Swimlane / Blocked / Definition of Done,
+   with the To-Dos panel below it. */
+.form-side {
+  width: 360px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-side-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow);
+  border-top: 3px solid var(--pink);
+}
+
+/* The DoD checklist always stacks single-column in the narrow sidebar. */
+.form-side .dod-panel {
+  grid-template-columns: 1fr;
+}
+
+.form-side .todos-panel {
+  width: 100%;
 }
 
 .todos-panel {
@@ -1175,6 +1916,40 @@ body {
   margin-top: 20px;
 }
 
+/* Completed to-dos are off the list; this is the way back to them, so it reads
+   as a quiet note rather than an action worth taking. */
+.todos-completed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.todos-completed-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.todos-completed-caret {
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
+.todos-completed-toggle[aria-expanded="true"] + .todos-list {
+  margin-top: 8px;
+}
+
 .todos-list {
   display: flex;
   flex-direction: column;
@@ -1210,6 +1985,20 @@ body {
 .todo-completed .todo-item-text {
   text-decoration: line-through;
   color: var(--text-muted);
+}
+
+/* "Ticks itself once <field> is filled in" — sits under the to-do's text. */
+.todo-item-link {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Done because its linked field is filled: the box can't be unticked from
+   here (the field would tick it straight back), so it stops looking clickable. */
+.todo-item.todo-auto {
+  cursor: default;
 }
 
 .todos-empty {
@@ -1256,8 +2045,11 @@ body {
   .form-layout {
     flex-direction: column;
   }
-  .todos-panel {
+  .form-side,
+  .todos-panel,
+  .form-layout .form-container {
     width: 100%;
+    max-width: 100%;
   }
   .todos-panel-inner {
     position: static;
@@ -1338,3 +2130,1755 @@ body {
     display: none;
   }
 }
+
+/* ── Kanban board view ─────────────────────────────────────────────────────── */
+.board-main {
+  /* The board is sized to fit the viewport width — no horizontal scroll. */
+  overflow-x: hidden;
+}
+
+.board {
+  /* Vertical stack of swimlanes. The 5 columns share the available width so the
+     whole board fits the screen; on mobile the columns stack (see media query). */
+  padding-bottom: 16px;
+  min-height: 60vh;
+}
+
+.board-column {
+  flex: 1 0 240px;
+  min-width: 240px;
+  max-width: 320px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.board-column-title {
+  font-size: 0.9rem;
+}
+
+.board-column-count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+.board-column-full .board-column-count {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.board-cards {
+  flex: 1;
+  min-width: 0;               /* allow the cell to shrink inside its grid track */
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 80px;
+  transition: background 0.12s ease;
+}
+
+.board-cards-over {
+  background: var(--primary-light);
+  border-radius: 8px;
+}
+
+.board-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 11px 13px;
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  transition: box-shadow var(--transition), transform var(--transition);
+}
+
+.board-card:hover {
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
+}
+
+.board-card:active {
+  cursor: grabbing;
+}
+
+.board-card-dragging {
+  opacity: 0.5;
+}
+
+.board-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.board-card-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.board-card-badge {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--error);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.board-card-slug {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-all;
+}
+
+.board-card-meta {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;            /* keep buttons inside narrow columns */
+}
+
+.board-card-theme {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.board-card-edit {
+  font-size: 0.72rem;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.board-card-edit:hover {
+  text-decoration: underline;
+}
+
+/* ── Kanban card: blocked / aging / readiness ─────────────────────────────── */
+.board-card-blocked {
+  border-color: var(--error);
+  box-shadow: 0 0 0 1px var(--error) inset, var(--shadow-sm);
+}
+
+.board-card-aging {
+  border-left: 3px solid #d97706;   /* amber accent for stale cards */
+}
+
+.board-card-flag {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--error);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.board-card-pills {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.board-card-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: default;
+}
+
+.board-card-pill-ready {
+  color: var(--success);
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.board-card-age {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: default;
+}
+
+/* Aged past the threshold — amber, matches the card's left-border accent. */
+.board-card-age-stale {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.board-card-block {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.board-card-block:hover {
+  color: var(--error);
+  text-decoration: underline;
+}
+
+/* ── Definition of Done checklist (project form) ──────────────────────────── */
+.dod-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+@media (max-width: 560px) {
+  .dod-panel { grid-template-columns: 1fr; }
+}
+
+.dod-group {
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  border: 1px solid transparent;
+}
+
+.dod-group-active {
+  border-color: var(--border-focus);
+  background: var(--primary-light);
+}
+
+.dod-group-title {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.dod-group-note {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.dod-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dod-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.dod-mark {
+  flex: 0 0 auto;
+  width: 15px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.dod-met .dod-mark   { color: var(--success); }
+.dod-met .dod-label  { color: var(--text); }
+.dod-unmet .dod-mark { color: var(--error); }
+.dod-unmet .dod-label { color: var(--text-secondary); }
+
+/* ── Important Dates card (project form, under the DoD panel) ─────────────── */
+.dates-card .form-label {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.dates-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dates-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  border-left: 3px solid transparent;
+}
+
+.dates-item + .dates-item {
+  border-top: 1px solid var(--border);
+}
+
+.dates-label {
+  color: var(--text);
+}
+
+.dates-value {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dates-note {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Already happened — de-emphasised. */
+.dates-past .dates-label,
+.dates-past .dates-value {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* The next milestone due, and today's, are the two worth spotting at a glance. */
+.dates-next {
+  border-left-color: var(--pink);
+  background: var(--primary-light);
+}
+
+.dates-next .dates-label,
+.dates-next .dates-value {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dates-today .dates-value {
+  color: var(--pink);
+}
+
+.dates-empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* ── Kanban swimlanes ──────────────────────────────────────────────────────── */
+/* Column-header row and every lane body share identical fixed column tracks so
+   the columns line up vertically across all lanes. */
+.board-colhead-row,
+.swimlane-body {
+  display: grid;
+  /* Five equal, fluid tracks that share the width so the board fits the screen.
+     minmax(0, 1fr) lets them shrink without forcing horizontal overflow. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.board-colhead-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 4px 0 8px;
+}
+
+.board-colhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 15px;
+  background: var(--brand-gradient), var(--plum);
+  color: #fff;
+  border-radius: var(--radius);
+  font-family: var(--font-display);
+  box-shadow: var(--shadow-sm);
+}
+
+.board-colhead .board-column-count {
+  color: var(--header-text);
+  background: rgba(255, 255, 255, 0.16);
+  border-color: transparent;
+}
+
+.board-colhead.board-column-full .board-column-count {
+  color: #fff;
+  background: var(--error);
+}
+
+.swimlane {
+  margin-top: 6px;
+}
+
+.swimlane-header {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px 6px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.swimlane-caret {
+  color: var(--text-muted);
+  width: 12px;
+}
+
+.swimlane-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+.swimlane-body {
+  padding-bottom: 6px;
+}
+
+.swimlane-collapsed .swimlane-body {
+  display: none;
+}
+
+/* Each column cell in a lane gets the boxed-column look. */
+.swimlane-body .board-cards {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+/* ── Flow metrics page ─────────────────────────────────────────────────────── */
+.metrics-averages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.metric-card {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  border-top: 3px solid var(--pink);
+}
+
+.metric-value {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.1;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.metric-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.metric-dwell-active {
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* ── Archive banner (grid) ─────────────────────────────────────────────────── */
+.archive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--brand-gradient-soft);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.archive-banner a {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.archive-banner a:hover {
+  text-decoration: underline;
+}
+
+/* ============================================================================
+   Responsive polish (mobile-first refinements — kept last so they win)
+   ============================================================================ */
+@media (max-width: 760px) {
+  .app-header {
+    padding: 10px 16px;
+    min-height: 0;
+  }
+  .header-content {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .app-title {
+    font-size: 1.05rem;
+  }
+  .btn {
+    padding: 9px 14px;
+    font-size: 0.82rem;
+  }
+  /* Comfortable tap targets on touch devices */
+  .board-card-block,
+  .board-card-edit,
+  .checkbox-label,
+  .segmented-option span {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Modal becomes a bottom sheet */
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    animation: sheetIn 0.22s ease;
+  }
+  .modal-body,
+  .modal-body-scroll {
+    max-height: calc(92vh - 128px);
+    overflow-y: auto;
+  }
+  /* Full-width, stacked form actions (primary on top) */
+  .form-actions {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+  .form-actions .btn {
+    width: 100%;
+  }
+  .metrics-averages .metric-card {
+    flex-basis: 100%;
+  }
+}
+
+/* Below ~820px the 5 columns get too cramped side-by-side, so stack them
+   vertically. The sticky header row is hidden and each cell labels its own
+   column instead — the board still fits the width with no horizontal scroll. */
+@media (max-width: 820px) {
+  .board-colhead-row {
+    display: none;
+  }
+  .swimlane-body {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  /* Empty columns would just be dead space when stacked — hide them. */
+  .swimlane-body .board-cards:empty {
+    display: none;
+  }
+  /* Label each stacked column with its status name. */
+  .swimlane-body .board-cards::before {
+    content: attr(data-status);
+    display: block;
+    margin-bottom: 8px;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+}
+
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ============================================================================
+   Landing page automation + UTM campaign links (project-form.php)
+   Sits under the Landing Page field. Uses the brand tokens above — no new
+   colours are introduced here.
+   ============================================================================ */
+
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.landing-actions .form-hint {
+  margin: 0;
+}
+
+.utm-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--brand-gradient-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.utm-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.utm-panel-title {
+  font-family: 'Poppins', sans-serif;
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.utm-panel .form-hint {
+  display: block;
+  margin-top: 10px;
+}
+
+.utm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.utm-row {
+  display: grid;
+  /* channel | url (takes the slack, and may shrink) | copy */
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.utm-channel {
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: capitalize;
+  color: var(--primary);
+}
+
+/* The URL is long by nature: keep it on one line and ellipsise rather than
+   letting it wrap the row to three lines. The full value is in the title
+   attribute, and Copy is what people actually use. */
+.utm-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.utm-copy.is-copied {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+/* Status line inside the Create Landing Page dialog. */
+.landing-modal-msg {
+  margin: 10px 0 0;
+  min-height: 1.2em;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.landing-modal-msg.is-error {
+  color: var(--error);
+}
+
+@media (max-width: 640px) {
+  /* Stack on a phone: a 3-column grid squeezes the URL to nothing. */
+  .utm-row {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "channel copy"
+      "url     url";
+  }
+  .utm-channel { grid-area: channel; }
+  .utm-copy    { grid-area: copy; }
+  .utm-url     { grid-area: url; }
+}
+
+/* ============================================================================
+   Etsy revenue + Puzzle Vault (project-form.php)
+   Uses the brand tokens above — no new colours are introduced here.
+   ============================================================================ */
+
+/* ── Etsy revenue, under Price History ──
+   Borrows .release-history's frame (it sits directly beneath one, and two
+   different boxes there would read as two unrelated features) but leads with a
+   single large number, because "what has this earned?" is one answer and the
+   breakdown under it is support. */
+.revenue-panel {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--brand-gradient-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.revenue-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.revenue-total {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--primary);
+}
+
+.revenue-units {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+/* "Not released yet", "Metrics unreachable", "no sales recorded" — every reason
+   the number is absent, said in words rather than shown as $0.00. */
+.revenue-empty {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+/* ── Puzzle Vault ──
+   A status card, not a set of fields: the two codes are edited above and echoed
+   here, so nothing in this panel is an input. */
+.puzzle-vault {
+  padding: 12px 14px;
+  background: var(--brand-gradient-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.puzzle-vault-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.puzzle-vault-status {
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  /* The verdict can be a whole sentence ("No puzzle in the vault with the code
+     MANOR26") and must not push the buttons off the row. */
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.puzzle-vault-status.is-ok    { color: var(--success); }
+.puzzle-vault-status.is-warn  { color: var(--accent); }
+.puzzle-vault-status.is-muted { color: var(--text-muted); }
+
+.puzzle-vault-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* The globe. One glyph, fixed width like .btn-copy-pretty, so the row doesn't
+   reflow when the status text beside it changes length. */
+.btn-puzzle-links {
+  flex: 0 0 auto;
+  width: 42px;
+  padding: 0;
+  height: 34px;
+  font-size: 1.05rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.btn-puzzle-links:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The two codes (and the hint count once a puzzle is matched). A definition
+   list because that is what it is: label, value, no interaction. */
+.puzzle-vault-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 10px 0 0;
+}
+
+.puzzle-vault-fact dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.puzzle-vault-fact dd {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+/* Codes are stored uppercase and are read aloud off a printed sheet — monospace
+   so O/0 and I/1 are distinguishable, which matters when someone is checking a
+   code against a PDF. */
+.puzzle-vault-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* The tracker's solution code where the vault holds a different one. The value
+   shown is still this project's — the hint under it names the vault's — but a
+   code the two apps disagree about must not read as settled. */
+.puzzle-vault-code.is-drift {
+  color: var(--accent);
+  text-decoration: underline wavy currentColor;
+  text-underline-offset: 3px;
+}
+
+.puzzle-vault .form-hint {
+  display: block;
+  margin-top: 10px;
+}
+
+/* Cross-app drift ("the vault's solution code is X, not Y") is the one hint
+   here that someone has to act on, so it is not muted grey. */
+.form-hint.is-warn  { color: var(--accent); }
+.form-hint.is-muted { color: var(--text-muted); }
+
+/* Reveal: the two buttons shown when the Access Code and Reveal's code differ. */
+.reveal-drift-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* ── The Puzzle Links dialog ──
+   Rows are .utm-row plus a fourth column for the QR button; the campaign links
+   and these are the same object (a tagged URL with a Copy beside it), so they
+   deliberately look the same. */
+.puzzle-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.puzzle-link-row {
+  grid-template-columns: 74px minmax(0, 1fr) auto auto;
+}
+
+/* These three URLs are identical except for the trailing &platform=, which is
+   the entire reason all three exist — so .utm-url's ellipsis (right for a list
+   of long, obviously-different campaign links) would cut off the only part
+   worth reading and make the rows look like triplicates. Wrap instead. */
+.puzzle-link-row .utm-url {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.btn-qr {
+  flex: 0 0 auto;
+  min-width: 34px;
+  padding: 5px 8px;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  /* Stack like .utm-row does, with Copy and QR sharing the top line. */
+  .puzzle-link-row {
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas:
+      "channel copy qr"
+      "url     url  url";
+  }
+  .puzzle-link-row .btn-qr { grid-area: qr; }
+}
+
+/* ── Puzzle shelf row (project-form.php) ──
+   What puzzle types get where the Landing Page field would be. A link, not an
+   input: every elimination puzzle shares one page, so there is nothing per
+   project to type. */
+.puzzle-shelf-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.puzzle-shelf-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  color: var(--primary);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  overflow-wrap: anywhere;
+}
+.puzzle-shelf-link:hover,
+.puzzle-shelf-link:focus-visible {
+  border-bottom-color: currentColor;
+}
+
+/* The +. One glyph, fixed width, sized to sit on the link's line. It shows only
+   while the card is missing, and never comes back once it is on the shelf. */
+.btn-shelf-add {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+.btn-shelf-add:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* "On the shelf, but with no thumbnail" — a picture with a line struck through
+   it. Drawn rather than picked from the emoji set because there is no
+   "crossed-out image" glyph, and 🚫 beside 🖼️ reads as two separate icons.
+   The strike is a rotated 2px bar, so it scales with the font. */
+.shelf-no-image {
+  position: relative;
+  flex: 0 0 auto;
+  font-size: 1rem;
+  line-height: 1;
+  filter: grayscale(1);
+  opacity: 0.75;
+  cursor: help;
+}
+.shelf-no-image::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--error);
+  transform: rotate(-20deg);
+  transform-origin: center;
+}
+
+/* ── "Open this link" button beside a URL field ──
+   Sits in the same .input-with-btn row as Browse… and the pretty-link Copy, so
+   it matches .btn-copy-pretty's fixed square: one glyph, and a width that does
+   not stretch to the label or shift when the row beside it changes. */
+.btn-open-link {
+  flex: 0 0 auto;
+  width: 42px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  text-align: center;
+}
+
+/* Off unless the field actually holds an http(s) URL — most of these fields are
+   "link or notes", so this is a normal resting state, not an error. */
+.btn-open-link:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Toggle button (the Blocked flag) ──
+   A checkbox wearing a button, the same technique as .segmented-option: the
+   real <input> stays in the DOM for the form and assistive tech, and the
+   <span> beside it is what gets painted. Used where a bare tick box reads as an
+   afterthought — Blocked sits alone in the sidebar between two full-width
+   selects. */
+.toggle-btn {
+  display: block;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Not display:none — that takes the control out of the tab order and hides it
+   from screen readers. Clipped instead, so it is still focusable and the
+   :focus-visible rule below can draw a ring on the face. */
+.toggle-btn-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.toggle-btn-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.toggle-btn:hover .toggle-btn-face {
+  border-color: var(--border-focus);
+  color: var(--text);
+}
+
+/* On. Solid error red rather than the brand gradient: this is a warning state,
+   not a primary action, and it has to read as "something is wrong here" at a
+   glance from across the sidebar. */
+.toggle-btn-input:checked + .toggle-btn-face {
+  background: var(--error);
+  border-color: var(--error);
+  color: #fff;
+}
+
+.toggle-btn-input:focus-visible + .toggle-btn-face {
+  box-shadow: 0 0 0 2px var(--border-focus);
+}
+
+/* The ⛔ only earns its space once the flag is on; unchecked it would read as a
+   decoration on a button that isn't doing anything. */
+.toggle-btn-mark {
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  width: 0;
+  transition: opacity var(--transition);
+}
+
+.toggle-btn-input:checked + .toggle-btn-face .toggle-btn-mark {
+  opacity: 1;
+  width: auto;
+}
+
+/* ── Project Information card (project-form.php sidebar) ──
+   Moved out of the left column into the sidebar as its first card, so it now
+   wears .form-side-card. .info-title already carried its own bottom margin
+   from that old context; the card supplies the padding. */
+.form-side-card .info-title {
+  margin-bottom: 14px;
+}
+
+/* One column in the narrow sidebar: the auto-fit grid would otherwise put two
+   labels as long as "Days Until Patreon Release" side by side and wrap both. */
+.form-side-card .info-grid {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+/* The countdown is the number people come to this card for, so it is bigger
+   than the timestamps under it and takes the brand accent. */
+.info-countdown {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* ── Marketing card (project-form.php sidebar) ──
+   The four Done flags, above the to-dos. One column: the sidebar is ~320px and
+   the two-column .checkbox-grid would put "Social Media" on its own wrapped
+   line next to a half-empty cell. */
+.checkbox-grid-side {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+#marketingCard .info-title {
+  margin-bottom: 12px;
+}
+
+#marketingCard .form-hint {
+  display: block;
+  margin-top: 12px;
+}
+
+/* The expansion-pack link sits directly under the checkbox that reveals it, and
+   .checkbox-grid ends flush (margin-bottom: 0), so the two labels collide
+   without this. Enough gap to read as "belongs to the box above", not as the
+   next unrelated field. */
+#expansionSlugGroup,
+#expansionLinkGroup,
+#hostPackSlugGroup,
+#hostPackLinkGroup {
+  margin-top: 14px;
+}
+
+/* ── One-off links page (links.php) ────────────────────────────────────────
+   The list is deliberately not a .projects-table: a link row is one name and
+   two URLs, and URLs need to ellipsise inside a fixed cell rather than set the
+   column widths for every other row. */
+
+.link-paste {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+.link-paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.link-paste-actions .form-hint {
+  margin: 0;
+}
+
+.link-toolbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.link-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 14px 0 16px;
+  flex-wrap: wrap;
+}
+.link-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 170px;
+}
+.link-control-grow {
+  flex: 1 1 220px;
+}
+.link-control .form-label {
+  margin: 0;
+}
+
+.link-row {
+  display: grid;
+  /* name spans both lines; the short link sits above the target it hides */
+  grid-template-columns: minmax(140px, 0.9fr) minmax(0, 1.5fr) auto;
+  grid-template-areas:
+    "name short  actions"
+    "name target actions";
+  align-items: center;
+  gap: 2px 14px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.link-row:last-child {
+  border-bottom: none;
+}
+.link-row:hover {
+  background: var(--brand-gradient-soft);
+}
+
+.link-name {
+  grid-area: name;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-short {
+  grid-area: short;
+  color: var(--primary);
+}
+
+.link-target {
+  grid-area: target;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-target:hover {
+  text-decoration: underline;
+}
+
+.link-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  /* Four things in a row is two too many on a phone: stack them and let the
+     buttons sit under the URLs they act on. */
+  .link-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "name"
+      "short"
+      "target"
+      "actions";
+    gap: 4px;
+    padding: 12px;
+  }
+  .link-actions {
+    margin-top: 6px;
+  }
+}
+
+/* ============================================================================
+   Phone fixes — mostly iOS Safari, which Chrome's device emulation does not
+   reproduce. Kept last so they win.
+   ============================================================================ */
+
+/* iOS enlarges text when a phone is rotated to landscape unless told not to. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* iOS Safari draws a native date/time picker with a built-in minimum width
+   that ignores `width: 100%`, so on a phone it spills past the right edge of
+   the card and centres its text. Taking the native appearance away lets it
+   size like every other input. The inner value is left-aligned to match the
+   text fields, and the min-height stops an EMPTY date collapsing to a sliver
+   (iOS gives an unset date no text height at all). */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  text-align: left;
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value,
+input[type="month"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+/* Nothing on a page should be wider than the screen: a grid or flex child
+   defaults to `min-width: auto`, which lets one long URL or a native control
+   push the whole column out. */
+.form-group,
+.form-row-2 > *,
+.form-sublabel {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  /* Keep Back, the title and a short set of actions (the form's Save) on one
+     line: forcing the actions to their own full-width row cost a whole band of
+     sticky header on every scroll. Longer sets still wrap underneath because
+     .header-content wraps. */
+  .header-left {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .header-actions {
+    width: auto;
+    flex: 0 1 auto;
+    margin-left: auto;
+    justify-content: flex-end;
+  }
+  /* Three or more actions get their own line, and it is ONE line that swipes
+     sideways rather than wrapping: the grid page's nine buttons wrapped into
+     three rows, a 180px sticky header that ate a quarter of the screen. The
+     negative margin lets the row run to the screen edges so a clipped button
+     reads as "there is more this way". */
+  .header-actions:has(> :nth-child(3)) {
+    width: calc(100% + 32px);
+    margin: 0 -16px;
+    padding: 2px 16px 4px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .header-actions:has(> :nth-child(3))::-webkit-scrollbar {
+    display: none;
+  }
+  .header-actions > * {
+    flex-shrink: 0;
+  }
+
+  /* iOS zooms the whole page in when an input under 16px takes focus, and
+     does not zoom back out — every field on the form was doing it. */
+  .form-input,
+  .form-select,
+  .form-textarea,
+  .search-input,
+  .diag-edit-input,
+  .diag-type-select,
+  input[type="text"],
+  input[type="url"],
+  input[type="number"],
+  input[type="search"],
+  input[type="password"],
+  input[type="email"],
+  input[type="date"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Long URLs and pasted values must break rather than widen their card. */
+  .summary-value,
+  .form-hint {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ── Product image + ⭐ Feature on hello (project form) ─────────────────────
+   One image per project, shown as every size it has been cut to, each with
+   where it is used. See config/project-images.php. */
+.product-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.product-image-upload {
+  cursor: pointer;
+}
+
+.product-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.product-image-grid:empty {
+  display: none;
+}
+
+.product-image-cell img,
+.product-image-missing {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  object-fit: cover;
+  background: #f4f4f4;
+}
+
+.product-image-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.product-image-meta {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+
+.product-image-recrop {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hello-featured {
+  margin-top: 14px;
+}
+
+.product-video-preview {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  max-height: 320px;
+  margin-top: 10px;
+  background: #000;
+  border-radius: 8px;
+}
+
+/* Marketing Prompts (Marketing card): the Content Generator's "Send to
+   projects" prompts, ready to copy for this project. */
+.marketing-prompts {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.marketing-prompts-title {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.marketing-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.marketing-prompt:last-child {
+  border-bottom: none;
+}
+
+.marketing-prompt-action {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.marketing-prompt-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 7.5em;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+}
+
+.marketing-prompt-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.marketing-prompt.is-done .marketing-prompt-action,
+.marketing-prompt.is-done .marketing-prompt-text {
+  color: var(--text-muted);
+}
+
+/* ── Puzzle Complete By (project form, renderPuzzleCompleteBy()) ─────────── */
+.complete-by {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text);
+  padding: 6px 0 2px;
+}
+.complete-by.is-soon    { color: #b45309; }
+.complete-by.is-overdue { color: var(--error, #dc2626); }
+
+/* ── Patreon Posts card (project form sidebar, renderPatreonPosts()) ─────── */
+.patreon-post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.patreon-post:last-child { border-bottom: none; }
+.patreon-post-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.patreon-post-label { font-size: 0.875rem; font-weight: 600; color: var(--text); }
+.patreon-post-date  { font-size: 0.8125rem; color: var(--text-secondary); white-space: nowrap; }
+.patreon-post.is-today .patreon-post-date { color: var(--primary, #7b2ff7); font-weight: 600; }
+.patreon-post.is-past .patreon-post-label,
+.patreon-post.is-past .patreon-post-date { color: var(--text-muted); }
+.patreon-post-audience { font-size: 0.75rem; color: var(--text-muted); }
+.patreon-post-audience.is-error { color: var(--error, #dc2626); }
+.blog-post-links { display: flex; gap: 6px; flex-wrap: wrap; }
+.pins-count { font-size: 0.75rem; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
+.pin-block { display: flex; flex-direction: column; gap: 4px; }
+.pin-block-label { flex: 1; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+.pin-block-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 7.5em;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+}
+.patreon-post-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.patreon-post-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+.patreon-post-title-copy { padding: 2px 8px; flex-shrink: 0; }
+.patreon-post-copy { align-self: flex-start; }
+
+/* ── Registry page (registry.php / js/registry.js) ───────────────────────── */
+.reg-container { max-width: 1180px; margin: 0 auto; }
+.reg-intro { color: var(--text-secondary); margin-bottom: 16px; max-width: 820px; }
+.reg-banner { background: #fff4e5; border: 1px solid #f5c26b; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 16px; }
+.reg-tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 2px solid var(--border); margin-bottom: 18px; }
+.reg-tab { background: none; border: none; padding: 10px 14px; font: inherit; font-family: var(--font-display); color: var(--text-secondary); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.reg-tab[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--accent); font-weight: 600; }
+.reg-count { color: var(--error); font-weight: 600; }
+.reg-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); margin-bottom: 18px; }
+.reg-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.reg-card-head h2 { font-family: var(--font-display); font-size: 1.15rem; }
+.reg-card-head h3 { font-family: var(--font-display); font-size: 1rem; }
+.reg-umbrella { background: var(--brand-gradient-soft); }
+.reg-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.reg-table-wrap { overflow-x: auto; }
+.reg-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.reg-table th { text-align: left; color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); padding: 8px; white-space: nowrap; }
+.reg-table td { border-bottom: 1px solid var(--border); padding: 8px; vertical-align: top; }
+.reg-table a { word-break: break-all; }
+.reg-subrow td { border-bottom: 1px solid var(--border); padding-top: 0; }
+.reg-group-row td { background: var(--bg); }
+.reg-indent { color: var(--text-muted); }
+.reg-actions { text-align: right; white-space: nowrap; }
+.reg-inactive { opacity: 0.55; }
+.reg-muted { color: var(--text-muted); font-size: 0.88em; }
+.reg-error { color: var(--error); }
+.reg-warn-text { color: #b45309; }
+/* A giveaway's Statistics dialog (showGiveawayStats() in js/registry.js). */
+.reg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+.reg-stat { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.reg-stat b { display: block; font-size: 1.5rem; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+.reg-stat span { color: var(--text-secondary); font-size: 0.8rem; }
+.reg-stat-table th:not(:first-child), .reg-stat-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.reg-stat-days { margin: 14px 0; }
+.reg-stat-days summary { cursor: pointer; font-weight: 600; color: var(--text-secondary); }
+.reg-pill { display: inline-block; padding: 2px 9px; border-radius: var(--radius-pill); font-size: 0.8rem; background: var(--primary-light); color: var(--primary); white-space: nowrap; }
+.reg-fd-live, .reg-acc-active, .reg-src-rule { background: #e6f6ec; color: var(--success); }
+.reg-fd-building, .reg-acc-planned, .reg-src-manual { background: #eef2ff; color: #4338ca; }
+.reg-fd-open_decision, .reg-acc-pending_rename, .reg-src-missing, .reg-sev-warn { background: #fdecec; color: var(--error); }
+.reg-acc-inactive, .reg-src-none, .reg-sev-info { background: var(--bg); color: var(--text-secondary); }
+.reg-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.reg-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 4px 2px 10px; font-size: 0.82rem; }
+.reg-chip-key { color: var(--text-muted); }
+.reg-chip-x { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 1rem; padding: 0 4px; }
+.reg-chip-x:hover { color: var(--error); }
+.reg-check { display: flex; gap: 8px; align-items: flex-start; line-height: 1.4; }
+.reg-check input { flex: 0 0 auto; margin-top: 3px; }
+.reg-rows { display: grid; gap: 6px; margin-bottom: 6px; }
+.reg-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+/* Several controls share a row here, so the full-size padding (15px a side,
+   36px for a select's arrow) left too little room for the value itself. */
+.reg-row .form-input { padding-left: 10px; padding-right: 10px; min-width: 0; }
+.reg-row .form-select { padding-right: 28px; background-position: right 10px center; text-overflow: ellipsis; }
+.reg-row input[type="number"].form-input { padding-right: 4px; }
+.reg-season { border-top: 1px solid var(--border); padding: 12px 0; }
+/* Accounts listed under their platform (Platforms & Accounts) and as chips on Brands & Channels. */
+.reg-acc-list { list-style: none; margin: 0 0 4px 16px; padding: 0 0 0 12px; border-left: 2px solid var(--border); display: grid; gap: 6px; }
+.reg-acc-item { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) auto auto; gap: 10px; align-items: center; font-size: 0.88rem; }
+.reg-acc-item a { word-break: break-all; }
+.reg-acc-chip a { color: inherit; }
+/* Events and giveaways */
+.reg-row.reg-row-action { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px auto; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.reg-action-instr { grid-column: 1 / -1; }
+.reg-action-rule { grid-column: 1 / -1; font-size: 0.82rem; }
+.reg-action-rule:empty { display: none; }
+/* One prize product per row: the product, then remove. */
+.reg-row.reg-row-prize { grid-template-columns: minmax(0, 1fr) auto; }
+/* A giveaway's slug once its page exists: shown, not editable. */
+#regModalBody .form-input[readonly] { background: var(--bg); color: var(--text-secondary); cursor: default; }
+.reg-ev-booked, .reg-gw-live { background: #e6f6ec; color: var(--success); }
+.reg-ev-tentative, .reg-gw-planned { background: #eef2ff; color: #4338ca; }
+.reg-gw-drawn { background: #fff4e5; color: #b45309; }
+.reg-ev-done, .reg-gw-delivered, .reg-ev-cancelled, .reg-gw-cancelled { background: var(--bg); color: var(--text-secondary); }
+.reg-cal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 12px 0 18px; }
+.reg-cal-head { font-family: var(--font-display); font-weight: 600; margin-bottom: 6px; }
+.reg-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.reg-cal-dow { font-size: 0.72rem; color: var(--text-muted); text-align: center; }
+.reg-cal-day { position: relative; min-height: 34px; border-radius: 6px; background: var(--bg); font-size: 0.75rem; padding: 2px 4px; }
+.reg-cal-day span { color: var(--text-secondary); }
+.reg-cal-today { outline: 2px solid var(--purple); }
+.reg-cal-bar { display: block; height: 4px; border-radius: 2px; margin-top: 2px; }
+.reg-cal-giveaway { background: var(--brand-gradient, linear-gradient(90deg, #ff4fb8, #7b2ff7)); }
+.reg-cal-event { background: #0ea5e9; }
+.reg-cal-mark { position: absolute; top: 1px; right: 3px; color: #b45309; font-size: 0.7rem; }
+@media (max-width: 800px) {
+  .reg-cal { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .reg-acc-item { grid-template-columns: 1fr; gap: 4px; }
+}
+.reg-season-missing h3 { color: var(--error); }
+.reg-season-line { margin: 2px 0 4px; }
+.reg-holidays { margin: 6px 0 0 18px; display: grid; gap: 4px; font-size: 0.92rem; }
+.reg-inline-select { display: inline-block; width: auto; margin: 0 8px; }
+.reg-health { border-top: 1px solid var(--border); padding: 8px 0; }
+.reg-health summary { cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.reg-health ul { margin: 6px 0 0 20px; display: grid; gap: 4px; font-size: 0.92rem; }
+.reg-list { margin: 10px 0 0 20px; display: grid; gap: 4px; }
+.reg-hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+@media (max-width: 640px) {
+  .reg-card { padding: 14px; }
+  .reg-row { grid-template-columns: 1fr; }
+}
+
+/* Project form: Channel & Launch panel (registry) */
+/* Six controls in one line cut the date and the selects off, so a platform row
+   is two lines: what and how far along, then when and where. */
+.reg-row.reg-row-platform {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas: "plat role status x" "date url url url";
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+.reg-row-platform [data-k="platformID"] { grid-area: plat; }
+.reg-row-platform [data-k="role"] { grid-area: role; }
+.reg-row-platform [data-k="status"] { grid-area: status; }
+.reg-row-platform [data-remove] { grid-area: x; }
+.reg-row-platform [data-k="plannedDate"] { grid-area: date; }
+.reg-row-platform [data-k="listingUrl"] { grid-area: url; }
+/* An Etsy / Patreon row (the release date and listing) carries the pretty-link copy button. */
+.reg-row.reg-row-platform.reg-row-bound { grid-template-areas: "plat role status x" "date url url copy"; }
+.reg-row-platform [data-copy-pretty] { grid-area: copy; }
+.product-line-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.product-line-row .form-select { flex: 1 1 240px; }
+.product-line-brand { display: inline-block; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--primary-light); color: var(--primary); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.readiness-panel { background: var(--brand-gradient-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin-top: 8px; font-size: 0.92rem; display: grid; gap: 6px; }
+.readiness-ok { color: var(--success); }
+@media (max-width: 760px) {
+  .reg-row.reg-row-platform {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "plat plat x" "role status status" "date url url";
+  }
+  .reg-row.reg-row-platform.reg-row-bound { grid-template-areas: "plat plat x" "role status status" "date url copy"; }
+}
+@media (max-width: 480px) {
+  .reg-row.reg-row-platform {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "plat x" "role role" "status status" "date date" "url url";
+  }
+}
+
+/* Registry health banner (grid + board) */
+.registry-banner { background: #fff4e5; border: 1px solid #f5c26b; border-radius: var(--radius-sm); padding: 8px 14px; margin: 0 0 14px; font-size: 0.9rem; }
+.registry-banner a { color: #8a4b00; text-decoration: none; }
+.registry-banner a:hover { text-decoration: underline; }

@@ -1,0 +1,12 @@
+# Project-Tracker/vendor/.htaccess
+# Composer's output is library code, not pages. It is loaded by PHP from disk
+# (require vendor/autoload.php) and never needs to be fetched over HTTP --
+# https://your-domain/vendor/autoload.php returning 200 is an unnecessary
+# surface. Deny direct web access; PHP's own file reads are unaffected.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

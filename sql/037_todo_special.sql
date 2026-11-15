@@ -1,0 +1,33 @@
+-- ============================================================
+-- Project Tracker — To-do templates that apply to special projects
+-- Run against: dbs15601515
+--
+-- Adds Todos.appliesSpecial — "this template also applies to any project with
+-- Details.isSpecial set (sql/036), whatever its product type."
+--
+-- A special project is the exception to the standard launch: a collaboration,
+-- a freebie, something that is not going on Patreon. It still has work to do,
+-- and that work is the same regardless of whether the thing is a puzzle or a
+-- mystery — which is exactly what the type links in TodoTypes cannot express.
+--
+-- WHY A COLUMN AND NOT A ROW IN TodoTypes. That table's typeID is a real FK to
+-- ProductTypes, so "special" would have to become a fake product type: it would
+-- show up in the form's Type toggle, in the Diagnostics type list, and in
+-- api/product-types.php's project counts, none of which it is. sql/036 already
+-- made the case for a flag over a type — this is the same argument one table
+-- along.
+--
+-- HOW IT COMBINES with the type links, in api/project-todos.php:
+--   no types, not special  -> every project          (unchanged)
+--   types,    not special  -> those types            (unchanged)
+--   no types, special      -> special projects ONLY
+--   types,    special      -> those types OR any special project
+-- Note the third line: the "no type links = applies to everything" rule now
+-- holds only while appliesSpecial is 0, or a special-only template would be
+-- indistinguishable from an untyped one.
+--
+-- NOT BACKFILLED: every existing template keeps the scope it already had.
+-- ============================================================
+
+ALTER TABLE Todos
+    ADD COLUMN appliesSpecial TINYINT(1) NOT NULL DEFAULT 0;

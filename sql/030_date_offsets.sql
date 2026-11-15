@@ -1,0 +1,42 @@
+-- ============================================================
+-- Project Tracker — rescheduling: anchors and offsets on Important Dates
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. ProjectDates.anchor     — which release date this milestone hangs off,
+--      'etsy' (Projects.releaseDate) or 'patreon' (Projects.patreonReleaseDate).
+--   2. ProjectDates.offsetDays — how many days from that anchor, signed:
+--      -16 is T-16, 0 is launch day, +30 is T+30.
+--
+-- WHY. A release date slips. Until now that moved one field and left the whole
+-- Important Dates card — and the Priorities action items generated beside it —
+-- pointing at the old plan, which then had to be corrected by hand in three
+-- apps or silently rot. Storing the OFFSET instead of only the absolute date
+-- makes the plan re-derivable: change a release date and every milestone that
+-- hangs off it is recomputed (lib/project-dates.php, called from the project
+-- PUT in api/projects.php).
+--
+-- THE OFFSETS ARE CAPTURED, NOT INVENTED. They are measured from the dates the
+-- skill actually produced for THIS project on import, not read out of a table
+-- of T-minus numbers kept here. That is deliberate: a hardcoded table is a
+-- second copy of the skill's launch playbook and would drift from it the first
+-- time a timeline changed, and puzzles and mysteries do not share one spacing.
+-- Measuring means the app's formula IS the skill's formula, per project, and a
+-- plan somebody adjusted by hand keeps its adjustment through a reschedule.
+--
+-- BOTH COLUMNS ARE NULLABLE, and null is meaningful: it is a PINNED date, one
+-- with no anchor to recompute from, which a reschedule leaves exactly where it
+-- is. Every pre-existing row starts that way. They are not backfilled here
+-- because the backfill needs a per-row measurement against the project's own
+-- release dates, which is what api/project-dates.php now does on every save
+-- and what a reschedule does on the way past — so the rows heal themselves the
+-- first time either runs, using the dates that were true before the move.
+--
+-- ANCHOR IS A PLAIN VARCHAR, not an ENUM: a third anchor should be a config
+-- edit in config/project-dates.php (where PROJECT_DATE_TYPES lives), not a
+-- migration, which is the same reasoning UTM_CHANNELS follows.
+-- ============================================================
+
+ALTER TABLE ProjectDates
+    ADD COLUMN anchor     VARCHAR(10) NULL AFTER dateValue,
+    ADD COLUMN offsetDays INT         NULL AFTER anchor;

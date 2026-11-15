@@ -1,0 +1,51 @@
+{
+  "projectName": "Midnight at the Manor",
+  "slug": "midnight-at-the-manor",
+  "channel": "Simply Creative Games",
+  "releaseDate": "2026-08-15",
+  "patreonReleaseDate": "2026-08-01",
+  "price": 12.0,
+  "importantDates": {
+    "patreon_coming_soon": "2026-08-08",
+    "email_coming_soon": "2026-08-12",
+    "blog_post": "2026-08-15",
+    "patreon_live": "2026-08-15",
+    "email_available_now": "2026-08-15",
+    "patreon_remove": "2026-09-14"
+  },
+  "details": {
+    "theme": "Halloween",
+    "productType": "Online Mystery",
+    "tagline": "A short one-line tagline for the project.",
+    "blurb": "A short marketing blurb describing the project.",
+    "shortBlurb": "One line for the hello Quick Card, 75 characters max.",
+    "accessCode": "MANOR26",
+    "canva": "https://www.canva.com/design/xxxxxxxx",
+    "dropbox": "https://www.dropbox.com/scl/fo/xxxxxxxx",
+    "mockUps": "https://example.com/mockups or a folder name",
+    "listing": "https://www.etsy.com/listing/000000000",
+    "patreonListing": "https://www.patreon.com/posts/00000000",
+    "sequenceLink": "https://example.com/play/manor",
+    "specialPage": "https://frenikadevon.com/bonus-download",
+    "expansionLink": "https://www.etsy.com/listing/111111111",
+    "eliminationType": "suspect",
+    "difficulty": "scratching",
+    "pinterest": false,
+    "expansion": false,
+    "blog": false,
+    "email": false,
+    "socialMedia": false,
+    "season": "halloween",
+    "hook": "The manor has one guest too many, and the host is lying about why.",
+    "audience": "Friends hosting a cozy-spooky game night over video call",
+    "platforms": [
+      {
+        "platform": "Shopify",
+        "role": "sale",
+        "plannedDate": "2026-08-15",
+        "listingUrl": "https://example.com/products/midnight-at-the-manor",
+        "status": "planned"
+      }
+    ]
+  }
+}

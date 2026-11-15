@@ -27,7 +27,7 @@ if ($method === 'GET') {
         echo json_encode($stmt->fetchAll());
     } catch (PDOException $e) {
         http_response_code(500);
-        echo json_encode(['error' => 'Failed to retrieve release history', 'detail' => $e->getMessage()]);
+        echo json_encode(['error' => 'Failed to retrieve release history', 'detail' => errorDetail($e)]);
     }
     exit;
 }
