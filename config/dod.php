@@ -201,6 +201,23 @@ function isDigitalType(?string $type): bool {
     return false;
 }
 
+// The puzzle books (2026-11-15): a project of type Book is a card on the Puzzle
+// Book Shelf, the "Puzzle Books" section of frenikadevon.com/puzzles, the way an
+// elimination puzzle is a card on the Puzzle Shelf. So its landing page is
+// pinned to that section (puzzleLandingPageFor() in config/puzzle-vault.php),
+// every Save syncs its card (api/site-sync.php), and it has no Special Page,
+// Access Code, Sequence Link, Expansion Pack or Host Pack (the form hides them
+// while empty). Of those only the Special Page is ever a DoD row, so
+// dodReviewMissing() drops it for a book. Matched by name; mirrored in js/dod.js.
+const PUZZLE_BOOK_TYPES = ['Book'];
+
+function isPuzzleBookType(?string $type): bool {
+    foreach (PUZZLE_BOOK_TYPES as $t) {
+        if (strcasecmp(trim((string)$type), $t) === 0) return true;
+    }
+    return false;
+}
+
 // The products sold from their OWN website rather than Etsy: the Makers Profit
 // Calculator's features and the escape-room educator licence. They follow the
 // escape room's pattern (docs/Registry_Spec.md §4.2): no Etsy release date, no
@@ -521,7 +538,9 @@ function dodReviewMissingRules(array $p, ?array $d, array $ctx = []): array {
     // Page for them.
     // Printables and digital products have no Special Page (the form hides
     // it), so they are not held to it either.
+    // A puzzle book has no Special Page either (isPuzzleBookType()).
     if (dodTruthy($d['isSpecial'] ?? null) && $profile !== 'printable' && $profile !== 'digital'
+        && !isPuzzleBookType($d['productType'] ?? null)
         && !dodHas($d['specialPage'] ?? null)) $missing[] = 'Special page';
 
     if ($profile === 'online_mystery') {

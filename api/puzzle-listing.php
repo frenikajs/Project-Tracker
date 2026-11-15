@@ -4,6 +4,7 @@ requireAuth();
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/puzzle-vault.php';   // PUZZLE_LANDING_PAGE / ELIMINATION_TYPES
 require_once __DIR__ . '/../lib/utm.php';              // generateUtmLinks() / fetchUtmLinks()
+require_once __DIR__ . '/../config/dod.php';            // isPuzzleBookType() / isDeskType()
 require_once __DIR__ . '/../lib/outbound.php';         // outboundExec() — cap, cool-down, cache
 
 header('Content-Type: application/json');
@@ -45,8 +46,7 @@ header('Content-Type: application/json');
 function listingProject(PDO $pdo, int $projectId): array {
     try {
         $stmt = $pdo->prepare(
-            'SELECT p.projectID, p.projectName, p.slug, p.releaseDate,
-                    d.listing, d.blurb, d.eliminationType, d.difficulty, d.productType
+            'SELECT d.*, p.projectID, p.projectName, p.slug, p.releaseDate
                FROM Projects p
                LEFT JOIN Details d ON d.projectID = p.projectID
               WHERE p.projectID = ?'
@@ -125,13 +125,18 @@ if ($projectId <= 0) {
 
 $project = listingProject($pdo, $projectId);
 $slug    = strtolower(trim((string) ($project['slug'] ?? '')));
+// A project of type Book goes on the Puzzle Book Shelf, the "Puzzle Books"
+// section of the same /puzzles page (frenikadevon's shelf "books").
+$isBook   = isPuzzleBookType($project['productType'] ?? '');
+$shelfUrl = $isBook ? PUZZLE_BOOK_PAGE : PUZZLE_LANDING_PAGE;
 
 // ── GET — the form's status read ─────────────────────────────────────────────
 if ($method === 'GET') {
     $out = [
         'projectId' => $projectId,
         'slug'      => $slug,
-        'pageUrl'   => PUZZLE_LANDING_PAGE,
+        'pageUrl'   => $shelfUrl,
+        'shelf'     => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
         'available' => true,
         'listed'    => false,
         'hasImage'  => false,
@@ -156,7 +161,7 @@ if ($method === 'GET') {
         exit;
     }
 
-    [$remote, $status, $error] = listingCall('GET', FRENIKADEVON_PUZZLE_API . '?slug=' . rawurlencode($slug), null);
+    [$remote, $status, $error] = listingCall('GET', FRENIKADEVON_PUZZLE_API . '?slug=' . rawurlencode($slug) . ($isBook ? '&shelf=' . PUZZLE_BOOK_SHELF : ''), null);
 
     if ($remote === null || !is_array($remote)) {
         $out['available'] = false;
@@ -176,7 +181,7 @@ if ($method === 'GET') {
     $out['hasImage']    = !empty($remote['hasImage']);
     $out['published']   = !empty($remote['published']);
     $out['publishDate'] = $remote['publishDate'] ?? null;
-    $out['pageUrl']     = (string) ($remote['pageUrl'] ?? PUZZLE_LANDING_PAGE);
+    $out['pageUrl']     = (string) ($remote['pageUrl'] ?? $shelfUrl);
     $out['card']        = $remote['puzzle'] ?? null;
     echo json_encode($out);
     exit;
@@ -210,7 +215,9 @@ if (!preg_match('/^[a-z0-9-]+$/', $slug)) {
 }
 
 $title = trim((string) $project['projectName']);
-$link  = trim((string) ($project['listing'] ?? ''));
+// A book links to its Etsy listing (pretty link) or else its Amazon KDP /
+// Shopify / TPT link; a puzzle to its Etsy listing, as before.
+$link  = $isBook ? puzzleBookStoreLink($project) : trim((string) ($project['listing'] ?? ''));
 $desc  = trim((string) ($project['blurb'] ?? ''));
 
 // Named one at a time rather than as "some fields are missing": each lives in a
@@ -218,7 +225,9 @@ $desc  = trim((string) ($project['blurb'] ?? ''));
 // whole value of the message.
 if ($link === '') {
     http_response_code(422);
-    echo json_encode(['error' => 'Add the Etsy Listing and save — the shelf card is a link to it, so there is nothing to add without one.']);
+    echo json_encode(['error' => $isBook
+        ? 'Add a store link and save (the Etsy listing, or an Amazon KDP / Shopify / TPT row with its link under eCommerce Platforms) — the card is a link to it.'
+        : 'Add the Etsy Listing and save — the shelf card is a link to it, so there is nothing to add without one.']);
     exit;
 }
 if ($desc === '') {
@@ -245,9 +254,10 @@ if ($publish !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $publish)) {
 
 [$remote, $status, $error] = listingCall('POST', FRENIKADEVON_PUZZLE_API, [
     'slug'   => $slug,
+    'shelf'  => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
     'puzzle' => [
         'title'       => $title,
-        'type'        => normalizeEliminationType($project['eliminationType'] ?? ''),
+        'type'        => $isBook ? '' : normalizeEliminationType($project['eliminationType'] ?? ''),
         // The star rating printed under the card's title. Sent as the KEY, not
         // the label or the star count — frenikadevon holds its own copy of both
         // in $PUZZLE_DIFFICULTIES. An unset one is '' over there, which draws no
@@ -300,7 +310,7 @@ if (empty($remote['ok'])) {
 $utmGenerated = 0;
 $utmError     = null;
 try {
-    $utmGenerated = generateUtmLinks($pdo, $projectId, PUZZLE_LANDING_PAGE, $slug);
+    $utmGenerated = generateUtmLinks($pdo, $projectId, $shelfUrl, $slug);
 } catch (PDOException $e) {
     $utmError = errorDetail($e);
 }
@@ -319,6 +329,6 @@ echo json_encode([
     'hasImage'    => !empty($remote['hasImage']),
     'published'   => !empty($remote['published']),
     'publishDate' => $remote['publishDate'] ?? null,
-    'pageUrl'     => (string) ($remote['pageUrl'] ?? PUZZLE_LANDING_PAGE),
+    'pageUrl'     => (string) ($remote['pageUrl'] ?? $shelfUrl),
     'card'        => $remote['puzzle'] ?? null,
 ]);

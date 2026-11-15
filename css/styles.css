@@ -3846,7 +3846,7 @@ input[type="month"]::-webkit-date-and-time-value {
    is two lines: what and how far along, then when and where. */
 .reg-row.reg-row-platform {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-  grid-template-areas: "plat role status x" "date url url url";
+  grid-template-areas: "plat role status x" "date url url links";
   padding-bottom: 8px;
   border-bottom: 1px dashed var(--border);
 }
@@ -3857,8 +3857,8 @@ input[type="month"]::-webkit-date-and-time-value {
 .reg-row-platform [data-k="plannedDate"] { grid-area: date; }
 .reg-row-platform [data-k="listingUrl"] { grid-area: url; }
 /* An Etsy / Patreon row (the release date and listing) carries the pretty-link copy button. */
-.reg-row.reg-row-platform.reg-row-bound { grid-template-areas: "plat role status x" "date url url copy"; }
-.reg-row-platform [data-copy-pretty] { grid-area: copy; }
+/* The listing link's globe (and an Etsy / Patreon row's pretty-link copy) sit beside it. */
+.reg-row-platform .reg-row-links { grid-area: links; display: flex; gap: 6px; }
 .product-line-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .product-line-row .form-select { flex: 1 1 240px; }
 .product-line-brand { display: inline-block; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--primary-light); color: var(--primary); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
@@ -3867,9 +3867,8 @@ input[type="month"]::-webkit-date-and-time-value {
 @media (max-width: 760px) {
   .reg-row.reg-row-platform {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    grid-template-areas: "plat plat x" "role status status" "date url url";
+    grid-template-areas: "plat plat x" "role status status" "date url links";
   }
-  .reg-row.reg-row-platform.reg-row-bound { grid-template-areas: "plat plat x" "role status status" "date url copy"; }
 }
 @media (max-width: 480px) {
   .reg-row.reg-row-platform {

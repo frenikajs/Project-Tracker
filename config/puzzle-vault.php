@@ -132,7 +132,38 @@ const PUZZLE_DESK_ADMIN = PUZZLE_VAULT_BASE . '/desk/admin.php';
  */
 function puzzleLandingPageFor(?string $type): string
 {
+    if (function_exists('isPuzzleBookType') && isPuzzleBookType($type)) return PUZZLE_BOOK_PAGE;
     return function_exists('isDeskType') && isDeskType($type) ? PUZZLE_DESK_PAGE : PUZZLE_LANDING_PAGE;
+}
+
+/**
+ * The Puzzle Book Shelf (2026-11-15): the "Puzzle Books" section of the same
+ * /puzzles page, where every project of type Book (isPuzzleBookType() in
+ * config/dod.php) is a card. Pinned as such a project's landing page, like
+ * PUZZLE_LANDING_PAGE for a puzzle. frenikadevon calls it shelf "books"
+ * (PUZZLE_SHELVES in its landing-styles.php).
+ */
+const PUZZLE_BOOK_PAGE  = PUZZLE_LANDING_PAGE . '#puzzle-books';
+const PUZZLE_BOOK_SHELF = 'books';
+
+/**
+ * Where a puzzle book's shelf card links to: the /go/etsy/<slug> pretty link
+ * when the Etsy listing is a link, else the first http(s) link among its
+ * Amazon KDP / Shopify / TPT rows (the Details mirrors, sql/062). '' when it
+ * has none. $p is a Projects + Details row (slug, listing, amazonLink ...).
+ */
+function puzzleBookStoreLink(array $p): string
+{
+    $slug = strtolower(trim((string)($p['slug'] ?? '')));
+    if ($slug !== '' && preg_match('#^https?://#i', trim((string)($p['listing'] ?? '')))) {
+        require_once __DIR__ . '/pretty-links.php';
+        return prettyLinkFor('etsy', $slug);
+    }
+    foreach (['amazonLink', 'shopifyLink', 'tptLink'] as $col) {
+        $url = trim((string)($p[$col] ?? ''));
+        if (preg_match('#^https?://#i', $url)) return $url;
+    }
+    return '';
 }
 
 /**

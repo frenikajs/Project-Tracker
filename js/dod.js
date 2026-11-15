@@ -122,6 +122,15 @@ function isDigitalType(type) {
   return DIGITAL_TYPES.some(t => t.toLowerCase() === String(type ?? '').toLowerCase());
 }
 
+// The puzzle books — cards on the Puzzle Book Shelf of frenikadevon.com/puzzles,
+// with no Special Page, Access Code, Sequence Link or add-ons. Mirrors
+// PUZZLE_BOOK_TYPES / isPuzzleBookType() in config/dod.php.
+const PUZZLE_BOOK_TYPES = ['Book'];
+
+function isPuzzleBookType(type) {
+  return PUZZLE_BOOK_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
+}
+
 // The products sold from their own website (Calculator, Licence): the escape
 // room's rules minus Room #. Mirrors OWN_SITE_TYPES / isOwnSiteType() in
 // config/dod.php.
@@ -336,7 +345,8 @@ function dodReviewChecklistRules(v) {
   // page it is actually sold or given away from. Mirrors dodReviewMissing().
   // Printables and digital products have no Special Page, so they are not
   // held to it.
-  if (dodTruthy(v.isSpecial) && profile !== 'printable' && profile !== 'digital') {
+  // A puzzle book has no Special Page either.
+  if (dodTruthy(v.isSpecial) && profile !== 'printable' && profile !== 'digital' && !isPuzzleBookType(v.productType)) {
     list.push({ label: 'Special page', met: dodHas(v.specialPage) });
   }
   if (profile === 'online_mystery') {

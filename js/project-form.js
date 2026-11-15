@@ -188,7 +188,7 @@ function applyEscapeRoomFields(type) {
       else if (saved !== null) hide = !saved.includes('patreon');
       else                     hide = hiddenForDigital(inputId);
     }
-    else                                                hide = hiddenForPrintables(inputId) || hiddenForDigital(inputId);
+    else                                                hide = hiddenForPrintables(inputId) || hiddenForDigital(inputId) || hiddenForBook(inputId);
     document.getElementById(groupId).style.display = hide ? 'none' : '';
   });
   // The Etsy date and listing: never on a room; edited in the Etsy row while
@@ -234,6 +234,17 @@ const DIGITAL_HIDDEN_INPUTS = [
 /** Is this field one a digital product doesn't have, with nothing in it? */
 function hiddenForDigital(inputId) {
   return hiddenWhileEmpty(inputId, DIGITAL_HIDDEN_INPUTS, isDigitalType);
+}
+
+// ── Puzzle books ─────────────────────────────────────────────────────────────
+// A Book (isPuzzleBookType() in js/dod.js) is a card on the Puzzle Book Shelf,
+// so it has no Access Code, Sequence Link or Special Page (and no add-ons, see
+// NO_ADDON_TYPES). Hidden by the printables' rule: only while empty.
+const BOOK_HIDDEN_INPUTS = ['accessCode', 'sequenceLink', 'specialPage'];
+
+/** Is this field one a puzzle book doesn't have, with nothing in it? */
+function hiddenForBook(inputId) {
+  return hiddenWhileEmpty(inputId, BOOK_HIDDEN_INPUTS, isPuzzleBookType);
 }
 
 /**
@@ -926,7 +937,8 @@ function loadPuzzleLookups() {
     // answer (deskCase / deskCard), so loadDeskRow() repaints both.
     whenNearScreen(document.getElementById('deskRow'), () => loadDeskRow(projectId));
   }
-  if (!shelfRequested && !isDeskType(getProductType()) && (isPuzzle || productLineShelf() === 'puzzle')) {
+  if (!shelfRequested && !isDeskType(getProductType())
+      && (isPuzzle || isPuzzleBookType(getProductType()) || productLineShelf() === 'puzzle')) {
     shelfRequested = true;
     // Asked only once the shelf row is near the screen: it is an HTTP call to
     // frenikadevon, and the row says "Checking the shelf…" until then. The
@@ -3025,7 +3037,12 @@ function renderLandingActions() {
   // The button goes, not the field: a puzzle that already HAS a URL saved keeps
   // it, and its campaign links keep working. Offering to create a second page
   // for something that shouldn't have one is the only part that's wrong.
-  const isPuzzle = isPuzzleType(getProductType());
+  //
+  // A PUZZLE BOOK is the same arrangement one section down: a card on the
+  // Puzzle Book Shelf of the same page (PUZZLE_BOOK_PAGE). It is treated as a
+  // puzzle everywhere below, with its own pinned page.
+  const isBook   = isPuzzleBookType(getProductType());
+  const isPuzzle = isPuzzleType(getProductType()) || isBook;
 
   // AN ESCAPE ROOM HAS A ROOM PAGE INSTEAD. Same column (Projects.landingPage),
   // same job — where the product is sold from — so the UTM links below work for
@@ -3068,10 +3085,12 @@ function renderLandingActions() {
   if (isDesk) renderDeskRow();
   if (lineShelf && !isPuzzle) renderPuzzleShelf();
 
-  const pinnedPage = isDesk ? window.PUZZLE_DESK_PAGE : window.PUZZLE_LANDING_PAGE;
-  const pinnedAny  = [window.PUZZLE_LANDING_PAGE, window.PUZZLE_DESK_PAGE];
+  const pinnedPage = isDesk ? window.PUZZLE_DESK_PAGE : (isBook ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE);
+  const pinnedAny  = [window.PUZZLE_LANDING_PAGE, window.PUZZLE_DESK_PAGE, window.PUZZLE_BOOK_PAGE];
+  // The row is one element for both shelves; its label says which.
+  document.getElementById('puzzleShelfLabel').textContent = isBook ? 'Puzzle Book Shelf' : 'Puzzle Shelf';
   if (isPuzzle && pinnedPage) {
-    landing.value = pinnedPage;
+    landing.value = pinnedPage;   // also switches puzzle ↔ book
     if (!isDesk) renderPuzzleShelf();
   } else if (!isPuzzle && pinnedAny.includes(landing.value)
              && !pinnedAny.includes(savedLandingPage)) {
@@ -3428,9 +3447,9 @@ function setCodeFieldsHidden(hidden) {
   // because renderPuzzleVault() calls this on every repaint.
   // Printables and digital products have neither, under the same rule
   // (hiddenForPrintables() / hiddenForDigital()).
-  const hideAccess = hiddenForEscapeRoom('accessCode')   || hiddenForPrintables('accessCode')
+  const hideAccess = hiddenForEscapeRoom('accessCode')   || hiddenForPrintables('accessCode') || hiddenForBook('accessCode')
                   || hiddenForDigital('accessCode');
-  const hideLink   = hiddenForEscapeRoom('sequenceLink') || hiddenForPrintables('sequenceLink')
+  const hideLink   = hiddenForEscapeRoom('sequenceLink') || hiddenForPrintables('sequenceLink') || hiddenForBook('sequenceLink')
                   || hiddenForDigital('sequenceLink');
   accessGroup.style.display = hideAccess ? 'none' : '';
   linkGroup.style.display   = hideLink   ? 'none' : '';
@@ -3983,7 +4002,8 @@ function renderPuzzleShelf() {
   const noImage = document.getElementById('shelfNoImage');
   const hint    = document.getElementById('puzzleShelfHint');
 
-  const pageUrl = shelfState?.pageUrl || window.PUZZLE_LANDING_PAGE || '';
+  const isBook  = isPuzzleBookType(getProductType());
+  const pageUrl = shelfState?.pageUrl || (isBook ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE) || '';
   link.href        = pageUrl;
   link.textContent = pageUrl.replace(/^https?:\/\//, '');
 
@@ -4015,23 +4035,28 @@ function renderPuzzleShelf() {
   if (!shelfState.listed) {
     addBtn.style.display = '';
     addBtn.disabled      = false;
-    setHint('Not on the shelf yet — the + adds this puzzle’s card from its name, slug, elimination type, '
-          + 'Etsy listing and blurb, and builds its campaign links.', 'form-hint');
+    setHint(isBook
+      ? 'Not on the Puzzle Book Shelf yet — Save adds it once it has a slug, a blurb and a store link '
+        + '(the Etsy listing, or an Amazon KDP / Shopify / TPT link); the + adds it now.'
+      : 'Not on the shelf yet — the + adds this puzzle’s card from its name, slug, elimination type, '
+        + 'Etsy listing and blurb, and builds its campaign links.', 'form-hint');
     return;
   }
 
   // On the shelf. The + is gone for good; editing a card is landing-admin's job.
   const notes = [];
   if (shelfState.publishDate && !shelfState.published) {
-    notes.push(`Scheduled — it appears on the shelf on ${formatDateOnly(shelfState.publishDate)}.`);
+    notes.push(`Scheduled — it appears on the ${isBook ? 'Puzzle Book Shelf' : 'shelf'} on ${formatDateOnly(shelfState.publishDate)}.`);
   } else {
-    notes.push('On the shelf.');
+    notes.push(isBook ? 'On the Puzzle Book Shelf.' : 'On the shelf.');
   }
 
   if (!shelfState.hasImage) {
     // The one thing this flow deliberately cannot do for you.
     noImage.style.display = '';
-    notes.push('It still needs a thumbnail — upload one in landing-admin → Puzzle landing page.');
+    notes.push(isBook
+      ? 'It still needs a picture — upload a Product Image here and Save.'
+      : 'It still needs a thumbnail — upload one in landing-admin → Puzzle landing page.');
     setHint(notes.join(' '), 'form-hint is-warn');
     return;
   }
@@ -4071,7 +4096,7 @@ async function addToShelf(button) {
       hasImage:    !!data.hasImage,
       published:   !!data.published,
       publishDate: data.publishDate ?? null,
-      pageUrl:     data.pageUrl || window.PUZZLE_LANDING_PAGE,
+      pageUrl:     data.pageUrl || (isPuzzleBookType(getProductType()) ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE),
       card:        data.card ?? null,
     };
 
@@ -4087,7 +4112,9 @@ async function addToShelf(button) {
     const built = data.utmGenerated
       ? ` ${data.utmGenerated} campaign link${data.utmGenerated === 1 ? '' : 's'} built.`
       : '';
-    showToast(`Added to the puzzle shelf.${built} Upload its thumbnail in landing-admin.`, 'success');
+    showToast(isPuzzleBookType(getProductType())
+      ? `Added to the Puzzle Book Shelf.${built}`
+      : `Added to the puzzle shelf.${built} Upload its thumbnail in landing-admin.`, 'success');
     if (data.utmError) showToast('The card is on the shelf, but its campaign links failed — use Create UTM Links.', 'error');
   } catch (err) {
     console.error(err);
@@ -5110,13 +5137,18 @@ function platformRowHtml(r) {
   const copy = bound
     ? `<button type="button" class="btn btn-secondary btn-sm" data-copy-pretty="${key}" title="Copy the pretty ${escapeAttr(own.name)} link" aria-label="Copy the pretty ${escapeAttr(own.name)} link">&#128203;</button>`
     : '';
-  return `<div class="reg-row reg-row-platform${bound ? ' reg-row-bound' : ''}">
+  // The globe opens the listing link in a new tab, like the other link
+  // fields (openableUrl(): http(s) only); off until the box holds one.
+  const url  = openableUrl(r.listingUrl);
+  const open = `<button type="button" class="btn btn-secondary btn-sm btn-open-link" data-open-link${url ? '' : ' disabled'}
+      title="${escapeAttr(url ? `Open ${url}` : `No ${linkLabel} link to open yet`)}" aria-label="Open the ${escapeAttr(linkLabel)} in a new tab">&#127758;</button>`;
+  return `<div class="reg-row reg-row-platform">
     <select class="form-input form-select" data-k="platformID" aria-label="Platform">${opts}</select>
     <select class="form-input form-select" data-k="role" aria-label="Role">${roles}</select>
     <input type="date" class="form-input" data-k="plannedDate" value="${escapeAttr(r.plannedDate || '')}" aria-label="${escapeAttr(dateLabel)}" title="${escapeAttr(dateLabel)}">
     <input type="url" class="form-input" data-k="listingUrl" value="${escapeAttr(r.listingUrl || '')}" placeholder="${escapeAttr(linkLabel)}" aria-label="${escapeAttr(linkLabel)}">
     <select class="form-input form-select" data-k="status" aria-label="Status">${sts}</select>
-    ${copy}
+    <span class="reg-row-links">${open}${copy}</span>
     <button type="button" class="btn btn-secondary btn-sm" data-remove aria-label="Remove platform">✕</button>
   </div>`;
 }
@@ -5285,6 +5317,14 @@ document.addEventListener('DOMContentLoaded', () => {
       onStoresChanged();
       return;
     }
+    // The globe: open the row's listing link in a new tab. noopener, as for
+    // the other link fields: this page may hold unsaved edits.
+    const openBtn = e.target.closest('[data-open-link]');
+    if (openBtn) {
+      const url = openableUrl(openBtn.closest('.reg-row').querySelector('[data-k="listingUrl"]').value);
+      if (url) window.open(url, '_blank', 'noopener');
+      return;
+    }
     // The pretty-link copy on an Etsy / Patreon row is the old field's button,
     // which still knows whether the saved link would resolve.
     const copy = e.target.closest('[data-copy-pretty]');
@@ -5296,6 +5336,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   storeList.addEventListener('input', e => {
     const row = e.target.closest('.reg-row');
+    if (row && e.target.matches('[data-k="listingUrl"]')) {
+      // Light the globe up only while the box holds an http(s) link.
+      const btn = row.querySelector('[data-open-link]');
+      const url = openableUrl(e.target.value);
+      btn.disabled = url === '';
+      btn.title = url ? `Open ${url}` : (e.target.value.trim() ? 'That value isn’t a link, so there’s nothing to open' : 'No link to open yet');
+    }
     if (row && e.target.matches('[data-k="plannedDate"], [data-k="listingUrl"]')) syncBoundStore(row);
   });
   storeList.addEventListener('change', e => {

@@ -634,7 +634,9 @@ if ($method === 'PUT') {
         // links honest. The manual Create UTM Links button still covers a
         // puzzle that was already listed before this changed.
         $puzzleLanding = null;
-        if (isPuzzleType($productType)) {
+        // A puzzle book is a card on the Puzzle Book Shelf of the same page,
+        // so its landing page is pinned the same way (PUZZLE_BOOK_PAGE).
+        if (isPuzzleType($productType) || isPuzzleBookType($productType)) {
             $proj = $pdo->prepare('SELECT landingPage FROM Projects WHERE projectID = ?');
             $proj->execute([$id]);
             if ($row = $proj->fetch()) {

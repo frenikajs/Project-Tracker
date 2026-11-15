@@ -77,7 +77,12 @@ $freeOn       = in_array($project['freeOn'] ?? '', ['puzzles', 'mystery'], true)
 $mysteryShelf = !empty($project['mysteryShelf']);
 
 $type = canonicalProductType($project['productType'] ?? '');
-$kind = isEliminationPuzzleType($type) ? 'puzzle'
+// A puzzle book is a 'puzzle' to the catalog, on the Puzzle Book Shelf
+// (shelf "books", the "Puzzle Books" section of /puzzles) and published on
+// every Save like an elimination puzzle. Its card links to the Etsy listing,
+// or else its Amazon KDP / Shopify / TPT link (puzzleBookStoreLink()).
+$isBook = isPuzzleBookType($type);
+$kind = (isEliminationPuzzleType($type) || $isBook) ? 'puzzle'
       : (in_array($type, SITE_SYNC_MYSTERY_TYPES, true) ? 'mystery' : '');
 // The product line offers a shelf too (SHELF_PRODUCT_LINES in config/registry.php).
 // A Simply Creative Games project someone put on the /mystery shelf publishes as
@@ -125,14 +130,17 @@ if (isDeskType($project['productType'] ?? '')) {
             . (linkedDbConfigured('puzzle') ? 'the Puzzles database did not answer' : 'no Puzzles database settings') . ')'], 502);
     }
 }
-if ($kind === '') syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Only elimination puzzles and mysteries are published to the sites.']);
+if ($kind === '') syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Only elimination puzzles, puzzle books and mysteries are published to the sites.']);
 
 $slug  = strtolower(trim((string) ($project['slug'] ?? '')));
 $blurb = trim((string) ($project['blurb'] ?? ''));
+$bookLink = $isBook ? puzzleBookStoreLink($project) : '';
 $needs = [];
 if ($slug === '' || !preg_match('/^[a-z0-9-]+$/', $slug)) $needs[] = 'a slug';
 // A freebie is given away by email, so it has no Etsy listing to link to.
-if ($freeOn === '' && trim((string) ($project['listing'] ?? '')) === '') $needs[] = 'the Etsy Listing';
+if ($isBook) {
+    if ($bookLink === '') $needs[] = 'a store link (the Etsy listing, or an Amazon KDP / Shopify / TPT link under eCommerce Platforms)';
+} elseif ($freeOn === '' && trim((string) ($project['listing'] ?? '')) === '') $needs[] = 'the Etsy Listing';
 if ($blurb === '')                                         $needs[] = 'the Blurb';
 if ($needs) syncOut(['ok' => true, 'synced' => false, 'kind' => $kind, 'needs' => $needs]);
 
@@ -154,15 +162,18 @@ foreach (['square', 'poster'] as $size) {
 $payload = [
     'slug' => $slug,
     'kind' => $kind,
+    // Which /puzzles shelf: frenikadevon's PUZZLE_SHELVES ("books" or the default).
+    'shelf' => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
     'item' => [
         'title'       => trim((string) $project['projectName']),
         'description' => $blurb,
-        'link'        => $freeOn !== '' && trim((string) ($project['listing'] ?? '')) === '' ? '' : prettyLinkFor('etsy', $slug),
+        'link'        => $isBook ? $bookLink
+                       : ($freeOn !== '' && trim((string) ($project['listing'] ?? '')) === '' ? '' : prettyLinkFor('etsy', $slug)),
         'freeOn'       => $freeOn,         // '' | 'puzzles' | 'mystery'
         'mysteryShelf' => $mysteryShelf,
         'theme'        => trim((string) ($project['theme'] ?? '')),
         'releaseDate' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $release) ? $release : '',
-        'type'        => $kind === 'puzzle' ? normalizeEliminationType($project['eliminationType'] ?? '') : '',
+        'type'        => $kind === 'puzzle' && !$isBook ? normalizeEliminationType($project['eliminationType'] ?? '') : '',
         'difficulty'  => $kind === 'puzzle' ? normalizeDifficulty($project['difficulty'] ?? '') : '',
     ],
     'images' => (object) $images,
@@ -192,7 +203,7 @@ if (!is_array($remote) || empty($remote['ok'])) {
 // the shelf — the same moment api/puzzle-listing.php builds them for the +.
 $utm = 0;
 if ($kind === 'puzzle' && !empty($remote['added'])) {
-    try { $utm = generateUtmLinks($pdo, $projectId, PUZZLE_LANDING_PAGE, $slug); } catch (PDOException $e) { $utm = 0; }
+    try { $utm = generateUtmLinks($pdo, $projectId, $isBook ? PUZZLE_BOOK_PAGE : PUZZLE_LANDING_PAGE, $slug); } catch (PDOException $e) { $utm = 0; }
 }
 
 syncOut([

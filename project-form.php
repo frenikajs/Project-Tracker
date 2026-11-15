@@ -907,7 +907,8 @@ require_once __DIR__ . '/config/reveal.php';
             js/project-form.js owns all of it.
           -->
           <div id="puzzleShelf" style="display: none;">
-            <span class="form-label">Puzzle Shelf</span>
+            <!-- "Puzzle Book Shelf" for a Book (the books section of the same page). -->
+            <span class="form-label" id="puzzleShelfLabel">Puzzle Shelf</span>
             <div class="puzzle-shelf-row">
               <a class="puzzle-shelf-link" id="puzzleShelfLink" href="#" target="_blank" rel="noopener">frenikadevon.com/puzzles</a>
               <button type="button" class="btn btn-secondary btn-shelf-add" id="addToShelfBtn"
@@ -1584,6 +1585,7 @@ require_once __DIR__ . '/config/reveal.php';
     // the keys in particular are frenikadevon's, and a JS copy that drifted
     // would post a badge that site silently drops.
     window.PUZZLE_LANDING_PAGE = <?= json_encode(PUZZLE_LANDING_PAGE) ?>;
+    window.PUZZLE_BOOK_PAGE    = <?= json_encode(PUZZLE_BOOK_PAGE) ?>;
     // An Online Puzzle's front door and admin — the Puzzle Desk row.
     window.PUZZLE_DESK_PAGE    = <?= json_encode(PUZZLE_DESK_PAGE) ?>;
     window.PUZZLE_DESK_ADMIN   = <?= json_encode(PUZZLE_DESK_ADMIN) ?>;
