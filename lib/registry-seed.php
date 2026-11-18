@@ -151,7 +151,8 @@ const SEED_ALIASES = [
 const SEED_TYPES = [
     ['Printable Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
     ['Online Mystery', 'Mystery', 'early_access', 'catalog', 'online_mystery', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
-    ['Interactive Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
+    // Interactive Mystery (an Immersive party game) sells only on Shopify, with no Patreon early access (sql/065).
+    ['Interactive Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['shopify', 'launch']], null],
     ['Combo Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
     ['Elimination Puzzle', 'Puzzle', 'early_access', 'catalog', 'elimination_puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['etsy', 'launch'], ['puzzle-shelf', 'launch']], null],
     // Online Puzzle sells on Shopify, never Etsy (Etsy doesn't allow selling access codes; sql/064).
