@@ -83,28 +83,62 @@ function normalizeSlug($v) {
 // most), so 27 keeps every SKU inside Etsy's 32 (sql/044).
 const PROJECT_SLUG_MAX = 27;
 
+// The types sold on Shopify, never Etsy, with no packs, so the SKU limit
+// doesn't apply to them: an Online Puzzle (isDeskType(); its slug must equal
+// the Puzzle Desk case's, and case slugs run longer) and an Interactive
+// Mystery (an Immersive party game). Held only to what Projects.slug
+// (VARCHAR 150) and a URL path can comfortably carry (2026-11-18). Mirrored
+// as LONG_SLUG_TYPES in js/project-form.js.
+const PROJECT_SLUG_MAX_LONG = 100;
+const LONG_SLUG_TYPES = ['Online Puzzle', 'Interactive Mystery'];
+
+/** The slug limit for a product type. */
+function projectSlugMax($productType): int {
+    $t = canonicalProductType((string) $productType);
+    foreach (LONG_SLUG_TYPES as $long) {
+        if (strcasecmp($t, $long) === 0) return PROJECT_SLUG_MAX_LONG;
+    }
+    return isDeskType($t) ? PROJECT_SLUG_MAX_LONG : PROJECT_SLUG_MAX;
+}
+
 // Derive a slug from the project name when none was supplied. A typed slug
-// over PROJECT_SLUG_MAX is refused, except one the project already has (a slug
-// saved before the limit keeps saving). One made from the name is cut back to
-// its last whole word instead, since nobody chose its length.
-function slugFrom($slug, $projectName, $currentSlug = null) {
+// over the type's limit (projectSlugMax()) is refused, except one the project
+// already has (a slug saved before the limit keeps saving). One made from the
+// name is cut back to its last whole word instead, since nobody chose its
+// length. $productType is the one the caller sent, else the saved one.
+function slugFrom($slug, $projectName, $currentSlug = null, $productType = null) {
+    $max = projectSlugMax($productType);
     $s = normalizeSlug($slug);
     if ($s !== null) {
-        if (strlen($s) > PROJECT_SLUG_MAX && $s !== $currentSlug) {
+        if (strlen($s) > $max && $s !== $currentSlug) {
             http_response_code(400);
             echo json_encode(['error' => 'The slug "' . $s . '" is ' . strlen($s) . ' characters. Slugs are '
-                                       . PROJECT_SLUG_MAX . ' characters at most so the Etsy SKU fits.']);
+                                       . $max . ' characters at most'
+                                       . ($max === PROJECT_SLUG_MAX ? ' so the Etsy SKU fits (an Online Puzzle or Interactive Mystery may use up to ' . PROJECT_SLUG_MAX_LONG . ').' : '.')]);
             exit;
         }
         return $s;
     }
     $s = normalizeSlug($projectName);
-    if ($s !== null && strlen($s) > PROJECT_SLUG_MAX) {
-        $cut = substr($s, 0, PROJECT_SLUG_MAX);
+    if ($s !== null && strlen($s) > $max) {
+        $cut = substr($s, 0, $max);
         $at  = strrpos($cut, '-');
         $s   = trim($at ? substr($cut, 0, $at) : $cut, '-');
     }
     return $s;
+}
+
+// The product type a project save is for: the one the body names (the form
+// and the import send it, since a new project has no Details row yet), else
+// the saved one.
+function slugTypeFor(PDO $pdo, array $body, ?int $id): ?string {
+    $t = trim((string) ($body['productType'] ?? ''));
+    if ($t !== '') return canonicalProductType($t);
+    if ($id === null) return null;
+    $st = $pdo->prepare('SELECT productType FROM Details WHERE projectID = ?');
+    $st->execute([$id]);
+    $saved = $st->fetchColumn();
+    return $saved ? canonicalProductType($saved) : null;
 }
 
 // The free gift for joining the list (Details.freeOn, sql/038) owes nothing —
@@ -330,7 +364,7 @@ if ($method === 'POST') {
             exit;
         }
 
-        $slug  = slugFrom($body['slug'] ?? null, $projectName);
+        $slug  = slugFrom($body['slug'] ?? null, $projectName, null, slugTypeFor($pdo, $body, null));
         $now   = date('Y-m-d H:i:s');
         $newId = (int)$pdo->query('SELECT COALESCE(MAX(projectID), 0) + 1 FROM Projects')->fetchColumn();
 
@@ -410,7 +444,7 @@ if ($method === 'PUT') {
 
         $currentSlug = $pdo->prepare('SELECT slug FROM Projects WHERE projectID = ?');
         $currentSlug->execute([$id]);
-        $slug = slugFrom($body['slug'] ?? null, $projectName, $currentSlug->fetchColumn() ?: null);
+        $slug = slugFrom($body['slug'] ?? null, $projectName, $currentSlug->fetchColumn() ?: null, slugTypeFor($pdo, $body, $id));
 
         // Capture the full existing row: release date + price for history logging,
         // and status/blocked/statusChangedAt for the Definition-of-Done gate.

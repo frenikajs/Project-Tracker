@@ -206,6 +206,14 @@ try {
         'prettyUrl'   => prettyLinkFor($channel, $slug),
     ]);
 } catch (PDOException $e) {
+    // 42S22 = unknown column: the channel's column was added by a migration
+    // this database hasn't run yet (shopifyLink is sql/062). Nothing can be
+    // recorded there, so it is "not listed", not a server fault.
+    if ($e->getCode() === '42S22') {
+        http_response_code(404);
+        echo json_encode(['error' => 'No ' . PRETTY_LINK_CHANNELS[$channel]['label'] . ' listings can be recorded yet (run the migration that adds Details.' . $column . ')', 'slug' => $slug, 'channel' => $channel]);
+        exit;
+    }
     http_response_code(500);
     echo json_encode(['error' => 'Failed to resolve listing link', 'detail' => errorDetail($e)]);
 }

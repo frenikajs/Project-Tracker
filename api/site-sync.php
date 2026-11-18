@@ -102,7 +102,7 @@ if ($kind === '' && $mysteryShelf) {
 
 // AN ONLINE PUZZLE'S SHELF IS THE PUZZLE DESK, never /puzzles (isDeskType(),
 // lib/puzzle-desk.php). It is listed there by the + on the form's Desk row; once
-// it is, every Save re-copies the synced fields (name, blurb, Etsy link, release
+// it is, every Save re-copies the synced fields (name, blurb, store link, release
 // date, difficulty, elimination type) so the tracker wins over a hand edit, the
 // way catalog-sync-api.php does for the other sites. Not listed yet = nothing to
 // do and nothing to say. Best-effort, like the rest of this endpoint.
@@ -110,6 +110,8 @@ if (isDeskType($project['productType'] ?? '')) {
     require_once __DIR__ . '/../lib/linked-db.php';
     require_once __DIR__ . '/../lib/puzzle-desk.php';
     try {
+        // The Desk's own row: it adds the Shopify row's date (deskProjectRow()).
+        $project = deskProjectRow($pdo, $projectId) ?: $project;
         $vault = linkedDb('puzzle');
         $code  = normalizePuzzleCode($project['accessCode'] ?? '');
         $row   = deskCaseForCode($vault, $code);
@@ -134,7 +136,8 @@ if ($kind === '') syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Only e
 
 $slug  = strtolower(trim((string) ($project['slug'] ?? '')));
 $blurb = trim((string) ($project['blurb'] ?? ''));
-$bookLink = $isBook ? puzzleBookStoreLink($project) : '';
+$bookStore = $isBook ? puzzleBookStore($project) : ['link' => '', 'store' => ''];
+$bookLink  = $bookStore['link'];
 $needs = [];
 if ($slug === '' || !preg_match('/^[a-z0-9-]+$/', $slug)) $needs[] = 'a slug';
 // A freebie is given away by email, so it has no Etsy listing to link to.
@@ -175,6 +178,9 @@ $payload = [
         'releaseDate' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $release) ? $release : '',
         'type'        => $kind === 'puzzle' && !$isBook ? normalizeEliminationType($project['eliminationType'] ?? '') : '',
         'difficulty'  => $kind === 'puzzle' ? normalizeDifficulty($project['difficulty'] ?? '') : '',
+        // The hello featured tile's button: "Get the <productType> on <store>".
+        'productType' => $type,
+        'store'       => $isBook ? $bookStore['store'] : STORE_BUTTON_NAMES['etsy'],
     ],
     'images' => (object) $images,
 ];

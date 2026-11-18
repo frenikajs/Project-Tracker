@@ -154,7 +154,8 @@ const SEED_TYPES = [
     ['Interactive Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
     ['Combo Mystery', 'Mystery', 'early_access', 'catalog', 'standard', 'simply-creative-games', [['patreon', 'early_access'], ['etsy', 'launch']], null],
     ['Elimination Puzzle', 'Puzzle', 'early_access', 'catalog', 'elimination_puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['etsy', 'launch'], ['puzzle-shelf', 'launch']], null],
-    ['Online Puzzle', 'Puzzle', 'early_access', 'catalog', 'puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['etsy', 'launch'], ['puzzle-desk', 'launch']], null],
+    // Online Puzzle sells on Shopify, never Etsy (Etsy doesn't allow selling access codes; sql/064).
+    ['Online Puzzle', 'Puzzle', 'early_access', 'catalog', 'puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['shopify', 'launch'], ['puzzle-desk', 'launch']], null],
     ['Escape Room', null, 'teaser_only', 'catalog', 'escape_room', 'simply-creative-escapes', [['own-website', 'launch']], null],
     ['Stickers', 'Printables', 'teaser_only', 'catalog', 'printable', 'simply-business-support-services', [['etsy', 'launch']], null],
     ['Trackers', 'Printables', 'teaser_only', 'catalog', 'printable', 'simply-business-support-services', [['etsy', 'launch']], null],

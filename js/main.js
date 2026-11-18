@@ -1063,6 +1063,8 @@ async function importOne(item) {
   const projectBody = {
     projectName: item.projectName.trim(),
     slug:        item.slug ?? null,
+    // The type decides the slug limit (an Online Puzzle may run past 27).
+    productType: canonicalProductType((item.details ?? item).productType) || null,
     landingPage: item.landingPage ?? null,
     status:      'In Progress',           // imports move the card into In Progress
     releaseDate: (item.etsyReleaseDate ?? item.releaseDate) || null,

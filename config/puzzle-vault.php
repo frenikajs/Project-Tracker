@@ -154,16 +154,31 @@ const PUZZLE_BOOK_SHELF = 'books';
  */
 function puzzleBookStoreLink(array $p): string
 {
+    return puzzleBookStore($p)['link'];
+}
+
+/**
+ * The store names a button says ("Get the Book on Amazon"), keyed like
+ * SALES_PLATFORMS. Amazon KDP is just "Amazon" to a buyer.
+ */
+const STORE_BUTTON_NAMES = ['etsy' => 'Etsy', 'patreon' => 'Patreon', 'amazon' => 'Amazon', 'shopify' => 'Shopify', 'tpt' => 'TPT'];
+
+/**
+ * puzzleBookStoreLink() plus which store it is: ['link' => …, 'store' => 'Amazon'].
+ * Both '' when the book has no store link.
+ */
+function puzzleBookStore(array $p): array
+{
     $slug = strtolower(trim((string)($p['slug'] ?? '')));
     if ($slug !== '' && preg_match('#^https?://#i', trim((string)($p['listing'] ?? '')))) {
         require_once __DIR__ . '/pretty-links.php';
-        return prettyLinkFor('etsy', $slug);
+        return ['link' => prettyLinkFor('etsy', $slug), 'store' => STORE_BUTTON_NAMES['etsy']];
     }
-    foreach (['amazonLink', 'shopifyLink', 'tptLink'] as $col) {
+    foreach (['amazonLink' => 'amazon', 'shopifyLink' => 'shopify', 'tptLink' => 'tpt'] as $col => $key) {
         $url = trim((string)($p[$col] ?? ''));
-        if (preg_match('#^https?://#i', $url)) return $url;
+        if (preg_match('#^https?://#i', $url)) return ['link' => $url, 'store' => STORE_BUTTON_NAMES[$key]];
     }
-    return '';
+    return ['link' => '', 'store' => ''];
 }
 
 /**

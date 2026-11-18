@@ -575,7 +575,7 @@ function registryStoreRows(PDO $pdo, array $row): array {
         $url  = $p['listingUrl'];
         if ($p['slug'] === 'etsy')    { $date = $day($row['releaseDate'] ?? null);        $url = $row['listing'] ?? null; }
         if ($p['slug'] === 'patreon') { $date = $day($row['patreonReleaseDate'] ?? null); $url = $row['patreonListing'] ?? null; }
-        $out[] = ['platformID' => (int)$p['platformID'], 'role' => $p['role'], 'plannedDate' => $date,
+        $out[] = ['platformID' => (int)$p['platformID'], 'slug' => $p['slug'], 'role' => $p['role'], 'plannedDate' => $date,
                   'listingUrl' => $url, 'status' => $p['status']];
     }
     return $out;

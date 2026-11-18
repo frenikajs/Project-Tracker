@@ -10,11 +10,15 @@
  *
  *     desk_cases.title         ← Projects.projectName
  *     desk_cases.blurb         ← Details.blurb
- *     desk_cases.etsy_url      ← /go/etsy/<slug> (the pretty link, so a
- *                                relisted product needs no resync)
- *     desk_cases.release_date  ← Projects.releaseDate (the Etsy date; the Desk
- *                                hides the case until then, compared when the
- *                                page loads — no scheduled job)
+ *     desk_cases.etsy_url      ← /go/shopify/<slug>, or /go/etsy/<slug> for a
+ *                                project sold on Etsy (deskStore(); the pretty
+ *                                link, so a relisted product needs no resync;
+ *                                the Desk's column kept its old name)
+ *     desk_cases.release_date  ← the store's release date: the Shopify row's
+ *                                date under eCommerce Platforms, else
+ *                                Projects.releaseDate (the Desk hides the case
+ *                                until then, compared when the page loads —
+ *                                no scheduled job)
  *     settings.tracker         ← {projectId, slug, difficulty, eliminationType,
  *                                 syncedAt}; its presence is what "listed by the
  *                                 tracker" means, and the Desk admin then shows
@@ -35,6 +39,31 @@
 
 require_once __DIR__ . '/../config/puzzle-vault.php';   // normalizePuzzleCode(), DIFFICULTY_LEVELS, PUZZLE_DESK_PAGE
 require_once __DIR__ . '/../config/pretty-links.php';   // prettyLinkFor()
+require_once __DIR__ . '/../config/dod.php';            // dodSalesPlatforms()
+
+/**
+ * The store an Online Puzzle's buy link goes to: 'shopify' or 'etsy'.
+ * An Online Puzzle is sold on Shopify (Etsy doesn't allow selling access
+ * codes), so Shopify unless the project says Etsy: its eCommerce Platforms
+ * list names Etsy and not Shopify, or (nothing recorded) it has an Etsy
+ * listing and no Shopify link. The project rows this file is given carry
+ * salesPlatforms / shopifyLink / listing (NULL before sql/062).
+ */
+function deskStore(array $project): string
+{
+    $list = dodSalesPlatforms($project);
+    if ($list !== null && in_array('shopify', $list, true)) return 'shopify';
+    if ($list !== null && in_array('etsy', $list, true))    return 'etsy';
+    if (trim((string) ($project['shopifyLink'] ?? '')) !== '') return 'shopify';
+    if (trim((string) ($project['listing'] ?? '')) !== '')     return 'etsy';
+    return 'shopify';
+}
+
+/** The store's listing URL as saved (the redirector reads the same column). */
+function deskStoreListing(array $project): string
+{
+    return trim((string) ($project[deskStore($project) === 'shopify' ? 'shopifyLink' : 'listing'] ?? ''));
+}
 
 /**
  * The Desk case behind a code, or null. Throws PDOException — including for a
@@ -111,12 +140,15 @@ function deskToday(): string
 function deskListingNeeds(array $project, array $state, string $code): array
 {
     $needs = [];
+    $store = deskStore($project);
     $slug = strtolower(trim((string) ($project['slug'] ?? '')));
     if ($slug === '' || !preg_match('/^[a-z0-9-]+$/', $slug)) {
-        $needs[] = 'a lowercase-hyphenated slug (the Etsy link is /go/etsy/<slug>)';
+        $needs[] = 'a lowercase-hyphenated slug (the buy link is /go/' . $store . '/<slug>)';
     }
-    if (trim((string) ($project['listing'] ?? '')) === '') {
-        $needs[] = 'the Etsy Listing (the Desk\'s buy link redirects to it)';
+    if (deskStoreListing($project) === '') {
+        $needs[] = $store === 'shopify'
+            ? 'the Shopify link (a Shopify row under eCommerce Platforms with its listing link; the Desk\'s buy link redirects to it)'
+            : 'the Etsy Listing (the Desk\'s buy link redirects to it)';
     }
     if (trim((string) ($project['blurb'] ?? '')) === '') {
         $needs[] = 'the Blurb (it is the description on the Desk\'s New Cases shelf)';
@@ -129,10 +161,10 @@ function deskListingNeeds(array $project, array $state, string $code): array
         $needs[] = 'a valid playable case: the case with the code ' . $code . ' can\'t be sold because ' . $state['problem'];
     } elseif ($slug !== '' && $state['slug'] !== $slug) {
         // The case's slug is in every link the Desk makes for it — the shared
-        // card's /go/etsy/<slug>, ?case=<slug> — and the redirector finds the
+        // card's /go/<store>/<slug>, ?case=<slug> — and the redirector finds the
         // listing by THIS project's slug. Two different slugs = dead card links.
         $needs[] = 'matching slugs: the Desk case is "' . $state['slug'] . '" but this project is "' . $slug
-                 . '" (the shared card links to /go/etsy/<slug>, so change one to match)';
+                 . '" (the shared card links to /go/' . $store . '/<slug>, so change one to match)';
     }
     return $needs;
 }
@@ -141,12 +173,14 @@ function deskListingNeeds(array $project, array $state, string $code): array
 function deskListingFields(array $project, int $projectId): array
 {
     $slug    = strtolower(trim((string) ($project['slug'] ?? '')));
-    $release = substr(trim((string) ($project['releaseDate'] ?? '')), 0, 10);
+    $store   = deskStore($project);
+    $date    = $store === 'shopify' ? (string) ($project['shopifyDate'] ?? '') : '';
+    $release = substr(trim($date !== '' ? $date : (string) ($project['releaseDate'] ?? '')), 0, 10);
     $level   = normalizeDifficulty($project['difficulty'] ?? '');
     return [
         'title'        => mb_substr(trim((string) $project['projectName']), 0, 250),
         'blurb'        => mb_substr(trim((string) ($project['blurb'] ?? '')), 0, 1000),
-        'etsy_url'     => prettyLinkFor('etsy', $slug),
+        'etsy_url'     => prettyLinkFor($store, $slug),   // the Desk's column name; any store's link
         'release_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $release) ? $release : '',
         'tracker'      => [
             'projectId'       => $projectId,
@@ -155,6 +189,7 @@ function deskListingFields(array $project, int $projectId): array
             'difficultyLabel' => $level !== '' ? (string) DIFFICULTY_LEVELS[$level][0] : '',
             'stars'           => $level !== '' ? difficultyStars($level) : 0,
             'eliminationType' => normalizeEliminationType($project['eliminationType'] ?? ''),
+            'store'           => $store,
             'syncedAt'        => gmdate('Y-m-d\TH:i:s\Z'),
         ],
     ];
@@ -183,15 +218,25 @@ function deskWriteListing(PDO $vault, int $caseId, array $fields, bool $goLive):
 /**
  * The project row this file needs, from the TRACKER database:
  * projectName, slug, releaseDate, listing, blurb, difficulty, eliminationType,
- * accessCode, productType. Null when there is no such project.
+ * accessCode, productType, salesPlatforms and shopifyLink (NULL before
+ * sql/062), and shopifyDate (the Shopify row's date under eCommerce
+ * Platforms, NULL without one). Null when there is no such project.
  */
 function deskProjectRow(PDO $pdo, int $projectId): ?array
 {
+    require_once __DIR__ . '/schema.php';
+    $stores = schemaHasColumn($pdo, 'Details', 'salesPlatforms')
+        ? 'd.salesPlatforms, d.shopifyLink' : 'NULL AS salesPlatforms, NULL AS shopifyLink';
+    $date = schemaHasTable($pdo, 'ProductPlatforms')
+        ? "(SELECT pp.plannedDate FROM ProductPlatforms pp JOIN Platforms pl ON pl.platformID = pp.platformID
+             WHERE pp.projectID = p.projectID AND pl.slug = 'shopify' LIMIT 1) AS shopifyDate"
+        : 'NULL AS shopifyDate';
     $st = $pdo->prepare(
-        'SELECT p.projectID, p.projectName, p.slug, p.releaseDate,
-                d.listing, d.blurb, d.difficulty, d.eliminationType, d.accessCode, d.productType
+        "SELECT p.projectID, p.projectName, p.slug, p.releaseDate,
+                d.listing, d.blurb, d.difficulty, d.eliminationType, d.accessCode, d.productType,
+                $stores, $date
            FROM Projects p LEFT JOIN Details d ON d.projectID = p.projectID
-          WHERE p.projectID = ?'
+          WHERE p.projectID = ?"
     );
     $st->execute([$projectId]);
     return $st->fetch(PDO::FETCH_ASSOC) ?: null;

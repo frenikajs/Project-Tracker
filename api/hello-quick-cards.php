@@ -21,8 +21,10 @@ header('Content-Type: application/json');
 // by its quick-cards-api.php. A card is ONLY:
 //     image  ← this project's `square` cut (config/project-images.php)
 //     text   ← Details.shortBlurb (sql/039, up to 75 characters)
-//     link   ← the pretty /go/etsy/<slug> link, or /go/patreon/<slug> when
-//              there is no Etsy listing — so a later listing fix follows through.
+//     link   ← the first eCommerce Platforms row with a link: the pretty
+//              /go/etsy|patreon/<slug> link for Etsy / Patreon (so a later
+//              listing fix follows through), another store's own listing URL.
+//              Without the registry: Etsy, then Patreon.
 //              A SPECIAL project (Details.isSpecial) links to its Special Page
 //              instead, when that field holds a real link.
 // plus the matching release date (Etsy or Patreon), which frenikadevon uses to
@@ -205,25 +207,53 @@ if (!empty($project['isSpecial'])) {
     elseif (preg_match('#^/[^/\s]\S*$#', $page))     $specialUrl = 'https://www.frenikadevon.com' . $page;
 }
 
-// Etsy first; Patreon when there is no Etsy listing. For a special page the
-// channel only picks the release date the card waits for.
+// The store link: the FIRST row under the form's eCommerce Platforms (platform
+// order, registryStoreRows()) that has a link. An Etsy or Patreon row links to
+// its pretty /go/<channel>/<slug> link; any other store (Amazon KDP, Shopify,
+// TPT ...) to its own listing link, which must be http(s), and its row's date
+// is the release date the card waits for. Without the registry, or with no row
+// holding a link, it falls back to Etsy, then Patreon, as before.
+// For a special page the channel only picks the release date.
 $channel = null;
-foreach (['etsy', 'patreon'] as $c) {
-    $column = prettyLinkColumn($c);
-    if ($column !== null && trim((string) ($project[$column] ?? '')) !== '') { $channel = $c; break; }
+$storeUrl = '';
+$releaseDate = '';
+try {
+    require_once __DIR__ . '/../lib/registry.php';
+    foreach (registryStoreRows($pdo, ['projectID' => $projectId] + $project) as $r) {
+        $link = trim((string) ($r['listingUrl'] ?? ''));
+        if ($link === '') continue;
+        $slugKey = (string) ($r['slug'] ?? '');
+        if ($slugKey === 'etsy' || $slugKey === 'patreon') { $channel = $slugKey; break; }
+        if (!preg_match('#^https?://\S+$#i', $link)) continue;
+        $key         = STORE_PLATFORM_KEYS[$slugKey] ?? preg_replace('/[^a-z]/', '', strtolower($slugKey));
+        $channel     = $key !== '' ? $key : 'store';
+        $storeUrl    = $link;
+        $releaseDate = (string) ($r['plannedDate'] ?? '');
+        break;
+    }
+} catch (Throwable $e) {
+    $channel = null; $storeUrl = '';   // registry unreadable: the old rule below
+}
+if ($channel === null) {
+    foreach (['etsy', 'patreon'] as $c) {
+        $column = prettyLinkColumn($c);
+        if ($column !== null && trim((string) ($project[$column] ?? '')) !== '') { $channel = $c; break; }
+    }
 }
 if ($channel === null && $specialUrl === '') {
     quickCardsNeeds($refresh, !empty($project['isSpecial'])
-        ? 'Add the Special Page (a full https:// link) or an Etsy/Patreon Listing and save — the card links to it.'
-        : 'Add the Etsy (or Patreon) Listing and save — the card links to it.');
+        ? 'Add the Special Page (a full https:// link) or a listing link under eCommerce Platforms and save — the card links to it.'
+        : 'Add a listing link under eCommerce Platforms (Etsy, Patreon, Amazon KDP …) and save — the card links to it.');
 }
-$releaseDate = $channel === 'patreon' ? ($project['patreonReleaseDate'] ?? '') : ($project['releaseDate'] ?? '');
+if ($storeUrl === '') {
+    $releaseDate = $channel === 'patreon' ? ($project['patreonReleaseDate'] ?? '') : ($project['releaseDate'] ?? '');
+}
 
 $payload = [
     'slug'        => $slug,
     'title'       => trim((string) $project['projectName']),
     'blurb'       => $shortBlurb,
-    'url'         => $specialUrl !== '' ? $specialUrl : prettyLinkFor($channel, $slug),
+    'url'         => $specialUrl !== '' ? $specialUrl : ($storeUrl !== '' ? $storeUrl : prettyLinkFor($channel, $slug)),
     'channel'     => $specialUrl !== '' ? 'special' : $channel,
     'releaseDate' => (string) $releaseDate,
 ];

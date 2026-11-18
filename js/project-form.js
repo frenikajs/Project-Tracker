@@ -356,11 +356,33 @@ function defaultSalesPlatforms(type) {
 // free-gift options in applyProductType().
 const SITE_MYSTERY_TYPES = ['Printable Mystery', 'Online Mystery', 'Interactive Mystery', 'Combo Mystery'];
 
+// Slugs are 27 characters (the Etsy SKU, plus room for "-exp" / "-host"),
+// except for the Shopify-only types: an Online Puzzle (its slug is the Puzzle
+// Desk case's, which runs longer) and an Interactive Mystery. Mirrors
+// projectSlugMax() / LONG_SLUG_TYPES in api/projects.php.
+const PROJECT_SLUG_MAX = 27;
+const PROJECT_SLUG_MAX_LONG = 100;
+const LONG_SLUG_TYPES = ['Online Puzzle', 'Interactive Mystery'];
+function applySlugLimit(type) {
+  const input = document.getElementById('slug');
+  const hint  = document.getElementById('slugHint');
+  const long  = isDeskType(type) || LONG_SLUG_TYPES.some(t => t.toLowerCase() === String(type || '').toLowerCase());
+  const desk  = isDeskType(type);
+  // A saved slug over the limit keeps saving, so never cut what is there.
+  input.maxLength = Math.max(long ? PROJECT_SLUG_MAX_LONG : PROJECT_SLUG_MAX, input.value.length);
+  if (hint) {
+    hint.innerHTML = long
+      ? 'Lowercase, hyphenated, ' + PROJECT_SLUG_MAX_LONG + ' characters max. Must match ' + (desk ? 'the Puzzle Desk case&rsquo;s slug and ' : '') + 'the Dropbox folder name. Leave blank to auto-generate from the project name.'
+      : 'Lowercase, hyphenated, ' + PROJECT_SLUG_MAX + ' characters max (it is the Etsy SKU, and pack SKUs add &ldquo;-exp&rdquo; / &ldquo;-host&rdquo;). Must match the Dropbox folder name. Leave blank to auto-generate from the project name.';
+  }
+}
+
 function applyProductType(rawType) {
   const type   = canonicalProductType(rawType);
   const labels = PRODUCT_LABELS[type] || PRODUCT_LABELS[DEFAULT_PRODUCT_TYPE];
   document.getElementById('accessCodeLabel').textContent   = labels.accessCode;
   document.getElementById('sequenceLinkLabel').textContent = labels.sequenceLink;
+  applySlugLimit(type);
 
   // Solution Code belongs to the puzzle types — it is what their Verify page
   // checks. A value already saved keeps the field visible whatever the type, so
@@ -2320,6 +2342,9 @@ async function handleSubmit(e) {
   const projectPayload = {
     projectName:   name,
     slug:          document.getElementById('slug').value.trim() || null,
+    // The type decides the slug limit (an Online Puzzle's is longer;
+    // projectSlugMax() in api/projects.php). A new project has no Details yet.
+    productType:   getProductType() || null,
     landingPage:   document.getElementById('landingPage').value.trim() || null,
     status,
     lane:          document.getElementById('lane').value || null,
@@ -2867,6 +2892,7 @@ let savedSlug     = '';
 let savedListings = { etsy: '', patreon: '' };
 let savedShortBlurb = '';   // the Quick Card text the server holds (sql/039)
 let savedSpecialLink = '';  // a special project's Special Page, when it is a real link
+let savedStoreLink   = '';  // the first saved eCommerce Platforms row with a link (the Quick Card's link)
 
 /** The pretty URL for a channel, or '' when the saved state can't support one. */
 function prettyLinkFor(channel) {
@@ -4207,7 +4233,7 @@ function renderDeskRow() {
     } else if (!deskState.valid) {
       notes.push(`The case “${deskState.title}” can’t be listed yet: ${deskState.problem}.`);
     } else {
-      notes.push(`Case “${deskState.title}” is ready — the + lists it from this project’s name, blurb, Etsy listing and release date.`);
+      notes.push(`Case “${deskState.title}” is ready — the + lists it from this project’s name, blurb, store link (Shopify, or Etsy) and release date.`);
     }
   }
   if (deskState.found && !deskState.card) {
@@ -4885,7 +4911,9 @@ function renderQuickCard() {
   const missing = [];
   if (!savedSlug) missing.push('a saved slug');
   if (!savedShortBlurb) missing.push('a saved Short Blurb');
-  if (!savedSpecialLink && !savedListings.etsy && !savedListings.patreon) missing.push('an Etsy or Patreon Listing');
+  if (!savedSpecialLink && !savedStoreLink && !savedListings.etsy && !savedListings.patreon) {
+    missing.push('a listing link under eCommerce Platforms');
+  }
   if (!hasSquare) missing.push('a product image');
 
   const on = !!quickCard?.onCards;
@@ -5058,6 +5086,14 @@ async function loadRegistryForm(id) {
     document.getElementById(g).style.display = registryForm.hasFields ? '' : 'none';
   });
   const proj = registryForm.project;
+  // Same rule as api/hello-quick-cards.php: the first saved store row with a
+  // link (Etsy / Patreon: any value; other stores: an http(s) URL).
+  const firstStore = (proj?.stores || []).find(s => {
+    const link = (s.listingUrl || '').trim();
+    return link && (s.slug === 'etsy' || s.slug === 'patreon' || /^https?:\/\/\S+$/i.test(link));
+  });
+  savedStoreLink = firstStore ? firstStore.listingUrl.trim() : '';
+  renderQuickCard();
   renderChannelSelect(proj ? proj.channelID : null);
   renderOtherPlatforms(proj ? (proj.stores || proj.otherPlatforms || []) : []);
   // The Etsy release-date history sits under the platforms now.

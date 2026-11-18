@@ -47,9 +47,17 @@ const PRETTY_LINK_BASE = 'https://frenikadevon.com/go';
  * migration, and add the field to the form. api/listing-link.php and the
  * redirector both read this list, so neither needs to change.
  */
+//
+// `shopify` (2026-11-18) reads `Details.shopifyLink`, the mirror of the
+// project's Shopify row under eCommerce Platforms (sql/062, written by
+// registrySyncSalesPlatforms()). It exists for the Online Puzzle, which is
+// sold on Shopify and never on Etsy: the Puzzle Desk's buy link is
+// /go/shopify/<slug> (lib/puzzle-desk.php). The redirector on frenikadevon
+// needs no change, it passes any channel through to api/listing-link.php.
 const PRETTY_LINK_CHANNELS = [
     'etsy'    => ['label' => 'Etsy',    'column' => 'listing'],
     'patreon' => ['label' => 'Patreon', 'column' => 'patreonListing'],
+    'shopify' => ['label' => 'Shopify', 'column' => 'shopifyLink'],
 ];
 
 /**

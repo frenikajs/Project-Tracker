@@ -59,7 +59,7 @@ require_once __DIR__ . '/config/reveal.php';
             maxlength="27"
             autocomplete="off"
           >
-          <small class="form-hint">Lowercase, hyphenated, 27 characters max (it is the Etsy SKU, and pack SKUs add &ldquo;-exp&rdquo; / &ldquo;-host&rdquo;). Must match the Dropbox folder name. Leave blank to auto-generate from the project name.</small>
+          <small class="form-hint" id="slugHint">Lowercase, hyphenated, 27 characters max (it is the Etsy SKU, and pack SKUs add &ldquo;-exp&rdquo; / &ldquo;-host&rdquo;). Must match the Dropbox folder name. Leave blank to auto-generate from the project name.</small>
         </div>
 
         <div class="form-group">

@@ -15,8 +15,9 @@ header('Content-Type: application/json');
 //
 // The Puzzle Shelf's twin (api/puzzle-listing.php), for the Online Puzzle type:
 // its shelf is the Desk, not frenikadevon.com/puzzles. The playable case itself
-// is authored in the Desk admin; the + copies this project's name, blurb, Etsy
-// link, release date, difficulty and elimination type onto it and publishes
+// is authored in the Desk admin; the + copies this project's name, blurb, store
+// link (/go/shopify/<slug>, or /go/etsy/<slug>; deskStore()), release date,
+// difficulty and elimination type onto it and publishes
 // it. See lib/puzzle-desk.php for the field list and SPEC_PuzzleDesk.md §13.
 //
 // GET is BEST-EFFORT (it decorates a form somebody is using): an unreachable
