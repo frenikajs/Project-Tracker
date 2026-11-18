@@ -9,8 +9,8 @@
 -- insert-only and never changes a type's defaults once set.
 --
 -- Only the TYPE's defaults change ("Use the type's defaults" on the form).
--- Projects already saved keep their own eCommerce Platforms rows. The type's
--- spineVariant is left as it is.
+-- Projects already saved keep their own eCommerce Platforms rows. With no
+-- Patreon week its launch plan (spineVariant) becomes teaser_only, like Book.
 --
 -- DATA ONLY, so Diagnostics > Database never runs it: run it by hand.
 -- Safe to re-run.
@@ -26,6 +26,10 @@ SELECT t.typeID, p.platformID, 'launch',
   FROM ProductTypes t, Platforms p
  WHERE t.typeName = 'Interactive Mystery' AND p.slug = 'shopify';
 
+UPDATE ProductTypes SET spineVariant = 'teaser_only'
+ WHERE typeName = 'Interactive Mystery' AND spineVariant = 'early_access';
+
+-- Verify: SELECT typeName, spineVariant FROM ProductTypes WHERE typeName = 'Interactive Mystery';
 -- Verify: SELECT t.typeName, p.slug, ptp.role, ptp.sortOrder FROM ProductTypePlatforms ptp
 --   JOIN ProductTypes t USING (typeID) JOIN Platforms p USING (platformID)
 --  WHERE t.typeName = 'Interactive Mystery' ORDER BY ptp.sortOrder;
