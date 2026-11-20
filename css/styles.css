@@ -2984,6 +2984,14 @@ h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-sectio
   text-align: center;
 }
 
+/* The Puzzle Desk panel's globe is a link, not a button. */
+a.btn-puzzle-links {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .btn-puzzle-links:disabled {
   opacity: 0.45;
   cursor: not-allowed;

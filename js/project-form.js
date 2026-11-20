@@ -956,11 +956,13 @@ function loadPuzzleLookups() {
   }
   if (!deskRequested && isDeskType(getProductType())) {
     deskRequested = true;
-    // The Desk row asks the Puzzles database; the DoD checklist reads its
-    // answer (deskCase / deskCard), so loadDeskRow() repaints both.
-    whenNearScreen(document.getElementById('deskRow'), () => loadDeskRow(projectId));
+    // The Desk panel sits under the codes, like the vault's. It asks the
+    // Puzzles database; the DoD checklist reads its answer (deskCase /
+    // deskCard), so loadDeskRow() repaints both.
+    pending.push(loadDeskRow(projectId));
   }
-  if (!shelfRequested && !isDeskType(getProductType())
+  // An Online Puzzle's shelf row is the Puzzle Desk section of /puzzles.
+  if (!shelfRequested
       && (isPuzzle || isPuzzleBookType(getProductType()) || productLineShelf() === 'puzzle')) {
     shelfRequested = true;
     // Asked only once the shelf row is near the screen: it is an HTTP call to
@@ -3106,19 +3108,19 @@ function renderLandingActions() {
   // AN ONLINE PUZZLE'S SHELF IS THE PUZZLE DESK (isDeskType() in js/dod.js):
   // it gets the Desk row instead of the Puzzle Shelf, and its pinned landing
   // page is the Desk — never /puzzles, where it is not sold.
+  // Its card on /puzzles goes in the Puzzle Desk section (shelf "desk"), on
+  // the same shelf row.
   const isDesk = isDeskType(getProductType());
-  shelf.style.display = ((isPuzzle || lineShelf) && !isDesk) ? '' : 'none';
-  document.getElementById('deskRow').style.display = isDesk ? '' : 'none';
-  if (isDesk) renderDeskRow();
+  shelf.style.display = (isPuzzle || lineShelf) ? '' : 'none';
   if (lineShelf && !isPuzzle) renderPuzzleShelf();
 
   const pinnedPage = isDesk ? window.PUZZLE_DESK_PAGE : (isBook ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE);
   const pinnedAny  = [window.PUZZLE_LANDING_PAGE, window.PUZZLE_DESK_PAGE, window.PUZZLE_BOOK_PAGE];
   // The row is one element for both shelves; its label says which.
-  document.getElementById('puzzleShelfLabel').textContent = isBook ? 'Puzzle Book Shelf' : 'Puzzle Shelf';
+  document.getElementById('puzzleShelfLabel').textContent = isBook ? 'Puzzle Book Shelf' : (isDesk ? 'Puzzle Desk' : 'Puzzle Shelf');
   if (isPuzzle && pinnedPage) {
     landing.value = pinnedPage;   // also switches puzzle ↔ book
-    if (!isDesk) renderPuzzleShelf();
+    renderPuzzleShelf();
   } else if (!isPuzzle && pinnedAny.includes(landing.value)
              && !pinnedAny.includes(savedLandingPage)) {
     // Switched away from a puzzle: put back what the project really had, or a
@@ -3133,7 +3135,7 @@ function renderLandingActions() {
   // before that they would point at a shelf the product isn't on. So the button
   // is offered only once it IS listed (and covers a puzzle that was listed
   // before that became automatic).
-  const shelfListed = isDesk ? !!(deskState && deskState.listed) : !!(shelfState && shelfState.listed);
+  const shelfListed = !!(shelfState && shelfState.listed);
 
   createBtn.style.display = (landingNow || isPuzzle || isRoom || isPrintables || isDigital) ? 'none' : '';
   utmBtn.style.display    = (landingNow && !hasLinks && (!isPuzzle || shelfListed)) ? '' : 'none';
@@ -3509,6 +3511,9 @@ function renderPuzzleVault() {
   // linked puzzle to another type would leave its fields hidden with no panel
   // left to show the values.
   setCodeFieldsHidden(false);
+  // An Online Puzzle's own panel (the Puzzle Desk) decides instead, and may
+  // hide the code fields once its case is linked.
+  renderDeskRow();
 
   group.style.display = showPuzzleVault(type) ? '' : 'none';
   if (group.style.display === 'none') return;
@@ -4034,7 +4039,8 @@ function renderPuzzleShelf() {
   const hint    = document.getElementById('puzzleShelfHint');
 
   const isBook  = isPuzzleBookType(getProductType());
-  const pageUrl = shelfState?.pageUrl || (isBook ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE) || '';
+  const isDesk  = isDeskType(getProductType());
+  const pageUrl = shelfState?.pageUrl || shelfPageFor(getProductType()) || '';
   link.href        = pageUrl;
   link.textContent = pageUrl.replace(/^https?:\/\//, '');
 
@@ -4066,7 +4072,10 @@ function renderPuzzleShelf() {
   if (!shelfState.listed) {
     addBtn.style.display = '';
     addBtn.disabled      = false;
-    setHint(isBook
+    setHint(isDesk
+      ? 'Not in the Puzzle Desk section of /puzzles yet — Save adds it once it has a slug, a blurb and its '
+        + 'Shopify link; the + adds it now from its name, slug, elimination type, difficulty and blurb.'
+      : isBook
       ? 'Not on the Puzzle Book Shelf yet — Save adds it once it has a slug, a blurb and a store link '
         + '(the Etsy listing, or an Amazon KDP / Shopify / TPT link); the + adds it now.'
       : 'Not on the shelf yet — the + adds this puzzle’s card from its name, slug, elimination type, '
@@ -4077,15 +4086,15 @@ function renderPuzzleShelf() {
   // On the shelf. The + is gone for good; editing a card is landing-admin's job.
   const notes = [];
   if (shelfState.publishDate && !shelfState.published) {
-    notes.push(`Scheduled — it appears on the ${isBook ? 'Puzzle Book Shelf' : 'shelf'} on ${formatDateOnly(shelfState.publishDate)}.`);
+    notes.push(`Scheduled — it appears ${isDesk ? 'in the Puzzle Desk section' : `on the ${isBook ? 'Puzzle Book Shelf' : 'shelf'}`} on ${formatDateOnly(shelfState.publishDate)}.`);
   } else {
-    notes.push(isBook ? 'On the Puzzle Book Shelf.' : 'On the shelf.');
+    notes.push(isDesk ? 'In the Puzzle Desk section of /puzzles.' : isBook ? 'On the Puzzle Book Shelf.' : 'On the shelf.');
   }
 
   if (!shelfState.hasImage) {
     // The one thing this flow deliberately cannot do for you.
     noImage.style.display = '';
-    notes.push(isBook
+    notes.push(isBook || isDesk
       ? 'It still needs a picture — upload a Product Image here and Save.'
       : 'It still needs a thumbnail — upload one in landing-admin → Puzzle landing page.');
     setHint(notes.join(' '), 'form-hint is-warn');
@@ -4093,6 +4102,13 @@ function renderPuzzleShelf() {
   }
 
   setHint(notes.join(' '), 'form-hint');
+}
+
+/** Which /puzzles section a type's card goes in. */
+function shelfPageFor(type) {
+  if (isPuzzleBookType(type)) return window.PUZZLE_BOOK_PAGE;
+  if (isDeskType(type))       return window.PUZZLE_DESK_SECTION_PAGE;
+  return window.PUZZLE_LANDING_PAGE;
 }
 
 /** Post this project's card to the shelf. */
@@ -4127,7 +4143,7 @@ async function addToShelf(button) {
       hasImage:    !!data.hasImage,
       published:   !!data.published,
       publishDate: data.publishDate ?? null,
-      pageUrl:     data.pageUrl || (isPuzzleBookType(getProductType()) ? window.PUZZLE_BOOK_PAGE : window.PUZZLE_LANDING_PAGE),
+      pageUrl:     data.pageUrl || shelfPageFor(getProductType()),
       card:        data.card ?? null,
     };
 
@@ -4143,7 +4159,9 @@ async function addToShelf(button) {
     const built = data.utmGenerated
       ? ` ${data.utmGenerated} campaign link${data.utmGenerated === 1 ? '' : 's'} built.`
       : '';
-    showToast(isPuzzleBookType(getProductType())
+    showToast(isDeskType(getProductType())
+      ? 'Added to the Puzzle Desk section of /puzzles. Upload a Product Image here and Save to give it a picture.'
+      : isPuzzleBookType(getProductType())
       ? `Added to the Puzzle Book Shelf.${built}`
       : `Added to the puzzle shelf.${built} Upload its thumbnail in landing-admin.`, 'success');
     if (data.utmError) showToast('The card is on the shelf, but its campaign links failed — use Create UTM Links.', 'error');
@@ -4189,57 +4207,89 @@ async function loadDeskRow(id) {
   renderLandingActions();
 }
 
-/** Paint the Desk row from deskState. */
+/**
+ * Paint the Puzzle Desk panel from deskState, laid out like the Puzzle Vault
+ * panel: status, the two codes, the globe (opens the case on the Desk) and the
+ * one action, List on the Desk. Shown for an Online Puzzle only. Once the case
+ * is linked the Puzzle Code / Solution Code inputs come off the form, as they
+ * do for a linked vault puzzle; they stay in the DOM and round-trip on Save.
+ */
 function renderDeskRow() {
-  const wrap = document.getElementById('deskRow');
-  if (!wrap || wrap.style.display === 'none') return;
+  const group = document.getElementById('puzzleDeskGroup');
+  if (!group) return;
+  const isDesk = isDeskType(getProductType());
+  group.style.display = isDesk ? '' : 'none';
+  if (!isDesk) return;
 
-  const link    = document.getElementById('deskRowLink');
-  const admin   = document.getElementById('deskAdminLink');
-  const addBtn  = document.getElementById('addToDeskBtn');
-  const hint    = document.getElementById('deskRowHint');
-  const setHint = (text, cls = 'form-hint') => { hint.textContent = text; hint.className = cls; };
+  const statusEl = document.getElementById('puzzleDeskStatus');
+  const globe    = document.getElementById('deskOpenLink');
+  const admin    = document.getElementById('deskAdminLink');
+  const addBtn   = document.getElementById('addToDeskBtn');
+  const hint     = document.getElementById('deskRowHint');
+  const setHint   = (text, cls = 'form-hint') => { hint.textContent = text; hint.className = cls; };
+  const setStatus = (text, cls) => {
+    statusEl.textContent = text;
+    statusEl.className   = `puzzle-vault-status${cls ? ' ' + cls : ''}`;
+  };
 
+  const typedCode     = document.getElementById('accessCode').value.trim().toUpperCase();
+  const typedSolution = document.getElementById('solutionCode').value.trim().toUpperCase();
+  const code     = (deskState && deskState.code) || typedCode;
+  const solution = (deskState && (deskState.solutionCode || deskState.trackerSolutionCode)) || typedSolution;
+  document.getElementById('deskPuzzleCode').textContent   = code || '—';
+  document.getElementById('deskSolutionCode').textContent = solution || '—';
+
+  // The globe goes straight to this case on the Desk once there is one.
   const page = window.PUZZLE_DESK_PAGE || '';
-  const slug = deskState && deskState.slug ? deskState.slug : '';
-  link.href        = slug && deskState.listed ? `${page}?case=${encodeURIComponent(slug)}` : page;
-  link.textContent = page.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  admin.href       = window.PUZZLE_DESK_ADMIN || '#';
+  const slug = deskState && deskState.found && deskState.slug ? deskState.slug : '';
+  globe.href  = slug ? `${page}?case=${encodeURIComponent(slug)}` : page;
+  globe.title = slug ? `Open “${deskState.title}” on the Puzzle Desk` : 'Open the Puzzle Desk';
+  admin.href  = window.PUZZLE_DESK_ADMIN || '#';
   addBtn.style.display = 'none';
 
+  const linked = !!(deskState && deskState.available !== false && deskState.found);
+  setCodeFieldsHidden(linked);
+
   if (!isEditMode) {
+    setStatus('Not saved yet', 'is-muted');
     setHint('Save the project first — its case is found on the Desk by its Puzzle Code.', 'form-hint is-muted');
     return;
   }
   if (!deskLoaded) {
     // The type was switched to Online Puzzle after the page opened: ask now.
     if (!deskRequested && projectId) { deskRequested = true; loadDeskRow(projectId); }
-    setHint('Checking the Puzzle Desk…', 'form-hint is-muted');
+    setStatus('Checking the Puzzle Desk…', 'is-muted');
+    setHint('');
     return;
   }
   if (!deskState || deskState.available === false) {
-    setHint(`Could not check the Puzzle Desk — ${deskState?.reason || 'the Puzzles database did not answer'}.`, 'form-hint is-warn');
+    setStatus('Could not reach the Puzzle Desk', 'is-warn');
+    setHint(`${deskState?.reason || 'The Puzzles database did not answer'}.`, 'form-hint is-warn');
     return;
   }
 
   const notes = [];
-  if (deskState.listed) {
+  if (!deskState.found) {
+    setStatus(deskState.code ? `No case on the Desk with the code ${deskState.code}` : 'No puzzle code yet', 'is-warn');
+    notes.push(deskState.code
+      ? 'Author the case in the Desk admin with this code, then save here.'
+      : 'Set the Puzzle Code and save — the Desk finds this project’s case by it.');
+  } else if (deskState.listed) {
+    setStatus(`Linked — “${deskState.title}” on the Desk`, 'is-ok');
     notes.push(deskState.released || !deskState.releaseDate
-      ? 'On the Desk.'
+      ? 'Listed and live on the Desk.'
       : `Listed — it opens on the Desk on ${formatDateOnly(deskState.releaseDate)}.`);
-    notes.push('Edit its name, blurb, link and dates here: every Save copies them across.');
+    notes.push('Its name, blurb, link and dates are copied across on every Save.');
   } else {
+    setStatus(`Linked — “${deskState.title}” on the Desk`, 'is-ok');
     addBtn.style.display = '';
     addBtn.disabled      = false;
-    if (!deskState.found) {
-      notes.push(deskState.code
-        ? `No playable case has the code ${deskState.code} yet — author it in the Desk admin with that code.`
-        : 'Set the Puzzle Code — the Desk finds this project’s case by it.');
-    } else if (!deskState.valid) {
-      notes.push(`The case “${deskState.title}” can’t be listed yet: ${deskState.problem}.`);
-    } else {
-      notes.push(`Case “${deskState.title}” is ready — the + lists it from this project’s name, blurb, store link (Shopify, or Etsy) and release date.`);
-    }
+    notes.push(deskState.valid
+      ? 'Not listed yet — List on the Desk copies this project’s name, blurb, store link and release date onto it and lists it.'
+      : `It can’t be listed yet: ${deskState.problem}.`);
+  }
+  if (deskState.found && deskState.solutionCode && typedSolution && deskState.solutionCode !== typedSolution) {
+    notes.push(`The Desk’s solution code is ${deskState.solutionCode}, not the ${typedSolution} saved here.`);
   }
   if (deskState.found && !deskState.card) {
     const what = [!deskState.cardArt && 'card art', !deskState.cardTagline && 'a tagline'].filter(Boolean).join(' and ');
@@ -4254,6 +4304,7 @@ async function addToDesk(button) {
   button.disabled    = true;
   button.textContent = '…';
   document.getElementById('deskRowHint').textContent = 'Listing it on the Puzzle Desk…';
+  const keep = { solutionCode: deskState?.solutionCode, trackerSolutionCode: deskState?.trackerSolutionCode };
   try {
     const res  = await fetch('/api/desk-listing.php', {
       method:  'POST',
@@ -4262,7 +4313,7 @@ async function addToDesk(button) {
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list it on the Puzzle Desk');
-    deskState = data;
+    deskState = { ...keep, ...data };
     renderDeskRow();
     renderDodChecklist();
     renderLandingActions();

@@ -75,7 +75,7 @@ function deskCaseForCode(PDO $vault, ?string $code): ?array
     if ($code === '') return null;
     $st = $vault->prepare(
         'SELECT c.id, c.slug, c.title, c.content, c.compiled IS NOT NULL AS valid, c.is_live, c.is_demo, c.is_teaser,
-                c.release_date, c.etsy_url, c.blurb, c.card_art_name, c.settings, p.code
+                c.release_date, c.etsy_url, c.blurb, c.card_art_name, c.settings, p.code, p.completion_code
            FROM desk_cases c JOIN projects p ON p.id = c.project_id
           WHERE p.code = ? ORDER BY c.id LIMIT 1'
     );
@@ -123,6 +123,8 @@ function deskCaseState(?array $row): array
         'releaseDate'=> (string) $row['release_date'],
         'released'   => (string) $row['release_date'] === '' || (string) $row['release_date'] <= deskToday(),
         'etsyUrl'    => (string) $row['etsy_url'],
+        // The code that unlocks the reveal, as the Desk's vault row holds it.
+        'solutionCode' => strtoupper(trim((string) ($row['completion_code'] ?? ''))),
     ];
 }
 
@@ -218,7 +220,7 @@ function deskWriteListing(PDO $vault, int $caseId, array $fields, bool $goLive):
 /**
  * The project row this file needs, from the TRACKER database:
  * projectName, slug, releaseDate, listing, blurb, difficulty, eliminationType,
- * accessCode, productType, salesPlatforms and shopifyLink (NULL before
+ * accessCode, solutionCode, productType, salesPlatforms and shopifyLink (NULL before
  * sql/062), and shopifyDate (the Shopify row's date under eCommerce
  * Platforms, NULL without one). Null when there is no such project.
  */
@@ -233,7 +235,7 @@ function deskProjectRow(PDO $pdo, int $projectId): ?array
         : 'NULL AS shopifyDate';
     $st = $pdo->prepare(
         "SELECT p.projectID, p.projectName, p.slug, p.releaseDate,
-                d.listing, d.blurb, d.difficulty, d.eliminationType, d.accessCode, d.productType,
+                d.listing, d.blurb, d.difficulty, d.eliminationType, d.accessCode, d.solutionCode, d.productType,
                 $stores, $date
            FROM Projects p LEFT JOIN Details d ON d.projectID = p.projectID
           WHERE p.projectID = ?"

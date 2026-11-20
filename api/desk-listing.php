@@ -49,6 +49,8 @@ $base = [
     'code'      => $code,
     'pageUrl'   => PUZZLE_DESK_PAGE,
     'adminUrl'  => PUZZLE_DESK_ADMIN,
+    // The tracker's copy, shown when the Desk has none (or can't be asked).
+    'trackerSolutionCode' => strtoupper(trim((string) ($project['solutionCode'] ?? ''))),
 ];
 
 if ($method === 'GET') {

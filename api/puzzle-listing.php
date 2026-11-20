@@ -128,7 +128,16 @@ $slug    = strtolower(trim((string) ($project['slug'] ?? '')));
 // A project of type Book goes on the Puzzle Book Shelf, the "Puzzle Books"
 // section of the same /puzzles page (frenikadevon's shelf "books").
 $isBook   = isPuzzleBookType($project['productType'] ?? '');
-$shelfUrl = $isBook ? PUZZLE_BOOK_PAGE : PUZZLE_LANDING_PAGE;
+// An Online Puzzle goes in the Puzzle Desk section of the same page
+// (frenikadevon's shelf "desk"), never on the Puzzle Shelf. Its card links to
+// its store (/go/shopify/<slug>, deskStore()) with that store's date.
+$isDesk   = isDeskType($project['productType'] ?? '');
+if ($isDesk) {
+    require_once __DIR__ . '/../lib/puzzle-desk.php';
+    try { $project = array_merge($project, deskProjectRow($pdo, $projectId) ?: []); } catch (PDOException $e) { /* the d.* row is enough */ }
+}
+$shelfUrl  = $isBook ? PUZZLE_BOOK_PAGE : ($isDesk ? PUZZLE_DESK_SECTION_PAGE : PUZZLE_LANDING_PAGE);
+$shelfName = $isBook ? PUZZLE_BOOK_SHELF : ($isDesk ? PUZZLE_DESK_SHELF : 'puzzles');
 
 // ── GET — the form's status read ─────────────────────────────────────────────
 if ($method === 'GET') {
@@ -136,7 +145,7 @@ if ($method === 'GET') {
         'projectId' => $projectId,
         'slug'      => $slug,
         'pageUrl'   => $shelfUrl,
-        'shelf'     => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
+        'shelf'     => $shelfName,
         'available' => true,
         'listed'    => false,
         'hasImage'  => false,
@@ -161,7 +170,7 @@ if ($method === 'GET') {
         exit;
     }
 
-    [$remote, $status, $error] = listingCall('GET', FRENIKADEVON_PUZZLE_API . '?slug=' . rawurlencode($slug) . ($isBook ? '&shelf=' . PUZZLE_BOOK_SHELF : ''), null);
+    [$remote, $status, $error] = listingCall('GET', FRENIKADEVON_PUZZLE_API . '?slug=' . rawurlencode($slug) . ($shelfName !== 'puzzles' ? '&shelf=' . $shelfName : ''), null);
 
     if ($remote === null || !is_array($remote)) {
         $out['available'] = false;
@@ -195,14 +204,6 @@ if ($method !== 'POST') {
 }
 
 // Everything below is a hard error: the + was clicked and is being waited on.
-// An Online Puzzle is played on the Puzzle Desk, which is its shelf — it is not
-// sold from /puzzles (the form shows it the Desk row instead; api/desk-listing.php).
-require_once __DIR__ . '/../config/dod.php';
-if (isDeskType($project['productType'] ?? '')) {
-    http_response_code(422);
-    echo json_encode(['error' => 'An Online Puzzle goes on the Puzzle Desk, not the /puzzles shelf — use the + on its Puzzle Desk row.']);
-    exit;
-}
 if ($slug === '') {
     http_response_code(422);
     echo json_encode(['error' => 'This project needs a lowercase-hyphenated slug before it can go on the puzzle shelf — the shelf matches cards to projects by slug.']);
@@ -217,7 +218,9 @@ if (!preg_match('/^[a-z0-9-]+$/', $slug)) {
 $title = trim((string) $project['projectName']);
 // A book links to its Etsy listing (pretty link) or else its Amazon KDP /
 // Shopify / TPT link; a puzzle to its Etsy listing, as before.
-$link  = $isBook ? puzzleBookStoreLink($project) : trim((string) ($project['listing'] ?? ''));
+$link  = $isBook ? puzzleBookStoreLink($project)
+       : ($isDesk ? (deskStoreListing($project) === '' ? '' : prettyLinkFor(deskStore($project), $slug))
+       : trim((string) ($project['listing'] ?? '')));
 $desc  = trim((string) ($project['blurb'] ?? ''));
 
 // Named one at a time rather than as "some fields are missing": each lives in a
@@ -225,9 +228,13 @@ $desc  = trim((string) ($project['blurb'] ?? ''));
 // whole value of the message.
 if ($link === '') {
     http_response_code(422);
-    echo json_encode(['error' => $isBook
+    echo json_encode(['error' => $isDesk
+        ? (deskStore($project) === 'shopify'
+            ? 'Add the Shopify link (a Shopify row under eCommerce Platforms with its listing link) and save — the card is a link to it.'
+            : 'Add the Etsy Listing and save — the card is a link to it.')
+        : ($isBook
         ? 'Add a store link and save (the Etsy listing, or an Amazon KDP / Shopify / TPT row with its link under eCommerce Platforms) — the card is a link to it.'
-        : 'Add the Etsy Listing and save — the shelf card is a link to it, so there is nothing to add without one.']);
+        : 'Add the Etsy Listing and save — the shelf card is a link to it, so there is nothing to add without one.')]);
     exit;
 }
 if ($desc === '') {
@@ -247,14 +254,14 @@ if (!defined('FRENIKADEVON_PUZZLE_API')) {
 // its name). It becomes the card's publishDate, so the shelf holds the card
 // back until launch day rather than showing an unbuyable product. A project
 // with no date yet publishes immediately, which is the shelf's own default.
-$publish = trim((string) ($project['releaseDate'] ?? ''));
+$publish = $isDesk ? deskListingFields($project, $projectId)['release_date'] : trim((string) ($project['releaseDate'] ?? ''));
 if ($publish !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $publish)) {
     $publish = substr($publish, 0, 10);   // a DATETIME column would arrive with a time
 }
 
 [$remote, $status, $error] = listingCall('POST', FRENIKADEVON_PUZZLE_API, [
     'slug'   => $slug,
-    'shelf'  => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
+    'shelf'  => $shelfName,
     'puzzle' => [
         'title'       => $title,
         'type'        => $isBook ? '' : normalizeEliminationType($project['eliminationType'] ?? ''),
@@ -310,7 +317,8 @@ if (empty($remote['ok'])) {
 $utmGenerated = 0;
 $utmError     = null;
 try {
-    $utmGenerated = generateUtmLinks($pdo, $projectId, $shelfUrl, $slug);
+    // Not for an Online Puzzle: its landing page is the Desk itself.
+    if (!$isDesk) $utmGenerated = generateUtmLinks($pdo, $projectId, $shelfUrl, $slug);
 } catch (PDOException $e) {
     $utmError = errorDetail($e);
 }

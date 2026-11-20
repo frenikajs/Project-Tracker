@@ -592,6 +592,49 @@ require_once __DIR__ . '/config/reveal.php';
           </div>
         </div>
 
+        <!--
+          PUZZLE DESK — an Online Puzzle's counterpart of the Puzzle Vault panel
+          above, laid out the same way (the vault panel never shows for one).
+          Its playable case is authored in the Desk admin
+          (puzzles.frenikadevon.com/desk/admin.php) under this project's Puzzle
+          Code; this panel says whether that case is linked, shows the two codes,
+          and the globe opens the case on the Desk. "List on the Desk"
+          (api/desk-listing.php) copies the name, blurb, store link, release
+          date, difficulty and elimination type onto the case and lists it;
+          every later Save re-copies them (api/site-sync.php). Its card in the
+          Puzzle Desk section of frenikadevon.com/puzzles is the shelf row in
+          Project Links & Details. renderDeskRow() in js/project-form.js owns it.
+        -->
+        <div class="form-group puzzle-vault-group" id="puzzleDeskGroup" style="display: none;">
+          <label class="form-label">Puzzle Desk</label>
+
+          <div class="puzzle-vault" id="puzzleDesk">
+            <div class="puzzle-vault-head">
+              <span class="puzzle-vault-status" id="puzzleDeskStatus">Checking the Puzzle Desk&hellip;</span>
+              <div class="puzzle-vault-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="addToDeskBtn"
+                        title="List this puzzle on the Puzzle Desk" style="display: none;">&#10133; List on the Desk</button>
+                <a class="btn btn-secondary btn-sm" id="deskAdminLink" href="#" target="_blank" rel="noopener">Desk admin</a>
+                <a class="btn btn-secondary btn-puzzle-links" id="deskOpenLink" href="#" target="_blank" rel="noopener"
+                   aria-label="Open this puzzle on the Puzzle Desk" title="Open this puzzle on the Puzzle Desk">&#127758;</a>
+              </div>
+            </div>
+
+            <dl class="puzzle-vault-facts">
+              <div class="puzzle-vault-fact">
+                <dt>Puzzle Code</dt>
+                <dd id="deskPuzzleCode" class="puzzle-vault-code">&mdash;</dd>
+              </div>
+              <div class="puzzle-vault-fact">
+                <dt>Solution Code</dt>
+                <dd id="deskSolutionCode" class="puzzle-vault-code">&mdash;</dd>
+              </div>
+            </dl>
+
+            <small class="form-hint" id="deskRowHint"></small>
+          </div>
+        </div>
+
         <!-- Hidden for a Digital product while empty (hiddenForDigital() in
              js/project-form.js); a saved theme keeps it on screen. -->
         <div class="form-group" id="themeGroup">
@@ -920,30 +963,6 @@ require_once __DIR__ . '/config/reveal.php';
                     style="display: none;">&#128444;&#65039;</span>
             </div>
             <small class="form-hint" id="puzzleShelfHint"></small>
-          </div>
-
-          <!--
-            PUZZLE DESK — what an Online Puzzle gets instead of the Puzzle Shelf
-            (its shelf is puzzles.frenikadevon.com/desk, SPEC_PuzzleDesk.md §13).
-            The playable case is authored in the Desk admin under this project's
-            Puzzle Code; the + (api/desk-listing.php) copies the name, blurb,
-            Etsy link, release date, difficulty and elimination type onto it and
-            lists it. Refused by name until the listing, the blurb and a valid
-            case for the code exist. After that, every Save re-copies them
-            (api/site-sync.php). renderDeskRow() in js/project-form.js owns it.
-          -->
-          <div id="deskRow" style="display: none;">
-            <span class="form-label">Puzzle Desk</span>
-            <div class="puzzle-shelf-row">
-              <a class="puzzle-shelf-link" id="deskRowLink" href="#" target="_blank" rel="noopener">puzzles.frenikadevon.com/desk</a>
-              <button type="button" class="btn btn-secondary btn-shelf-add" id="addToDeskBtn"
-                      title="List this puzzle on the Puzzle Desk" aria-label="List this puzzle on the Puzzle Desk"
-                      style="display: none;">+</button>
-              <a class="btn btn-secondary btn-sm" id="deskAdminLink" href="#" target="_blank" rel="noopener">Desk admin</a>
-              <a class="btn btn-secondary btn-sm" id="deskSectionLink" href="<?= htmlspecialchars(PUZZLE_DESK_SECTION_PAGE) ?>" target="_blank" rel="noopener"
-                 title="This puzzle's card on frenikadevon.com/puzzles: published on every Save">/puzzles section</a>
-            </div>
-            <small class="form-hint" id="deskRowHint"></small>
           </div>
 
           <!--
@@ -1590,6 +1609,7 @@ require_once __DIR__ . '/config/reveal.php';
     window.PUZZLE_BOOK_PAGE    = <?= json_encode(PUZZLE_BOOK_PAGE) ?>;
     // An Online Puzzle's front door and admin — the Puzzle Desk row.
     window.PUZZLE_DESK_PAGE    = <?= json_encode(PUZZLE_DESK_PAGE) ?>;
+    window.PUZZLE_DESK_SECTION_PAGE = <?= json_encode(PUZZLE_DESK_SECTION_PAGE) ?>;
     window.PUZZLE_DESK_ADMIN   = <?= json_encode(PUZZLE_DESK_ADMIN) ?>;
     window.ELIMINATION_TYPES   = <?= json_encode(ELIMINATION_TYPES) ?>;
     window.DIFFICULTY_LEVELS   = <?= json_encode(DIFFICULTY_LEVELS) ?>;
