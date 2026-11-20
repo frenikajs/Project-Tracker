@@ -1346,8 +1346,12 @@ async function syncPuzzle(item) {
   const details = item.details ?? item; // details may be nested or flat, as in importOne
   const productType = canonicalProductType(details.productType);
   if (!PUZZLE_PRODUCT_TYPES.includes(productType)) return { puzzle: 'n/a' };
-  const desk = DESK_PRODUCT_TYPES.includes(productType)
-    ? { desk: true, code: String(details.accessCode ?? '').trim().toUpperCase() } : {};
+  // An Online Puzzle is never put in the Puzzle Vault: its case is authored in
+  // the Desk admin, which makes the vault row for its code itself.
+  if (DESK_PRODUCT_TYPES.includes(productType)) {
+    return { puzzle: 'n/a', desk: true, code: String(details.accessCode ?? '').trim().toUpperCase() };
+  }
+  const desk = {};
 
   try {
     const res = await fetch('/api/puzzle-sync.php', {

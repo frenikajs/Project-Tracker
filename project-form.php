@@ -940,6 +940,8 @@ require_once __DIR__ . '/config/reveal.php';
                       title="List this puzzle on the Puzzle Desk" aria-label="List this puzzle on the Puzzle Desk"
                       style="display: none;">+</button>
               <a class="btn btn-secondary btn-sm" id="deskAdminLink" href="#" target="_blank" rel="noopener">Desk admin</a>
+              <a class="btn btn-secondary btn-sm" id="deskSectionLink" href="<?= htmlspecialchars(PUZZLE_DESK_SECTION_PAGE) ?>" target="_blank" rel="noopener"
+                 title="This puzzle's card on frenikadevon.com/puzzles: published on every Save">/puzzles section</a>
             </div>
             <small class="form-hint" id="deskRowHint"></small>
           </div>

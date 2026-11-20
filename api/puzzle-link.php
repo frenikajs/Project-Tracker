@@ -160,6 +160,14 @@ if ($method === 'GET') {
 }
 
 // ── POST: carry it out ──────────────────────────────────────────────────────
+// An Online Puzzle is played on the Puzzle Desk and is never linked into the
+// vault from here: its case is authored in the Desk admin under this code, and
+// the form's Puzzle Desk row lists it.
+if (isDeskType($savedType)) {
+    http_response_code(409);
+    echo json_encode(['error' => 'An Online Puzzle is not linked in the Puzzle Vault. Author its case in the Puzzle Desk admin under this code, then use + on the Puzzle Desk row.']);
+    exit;
+}
 if ($code === '') {
     http_response_code(400);
     echo json_encode(['error' => 'A puzzle code is required — it is what the two apps match on, '

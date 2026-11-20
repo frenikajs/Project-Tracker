@@ -100,37 +100,46 @@ if ($kind === '' && $mysteryShelf) {
     } catch (Throwable $e) { /* no registry: type alone decides, as before */ }
 }
 
-// AN ONLINE PUZZLE'S SHELF IS THE PUZZLE DESK, never /puzzles (isDeskType(),
-// lib/puzzle-desk.php). It is listed there by the + on the form's Desk row; once
-// it is, every Save re-copies the synced fields (name, blurb, store link, release
-// date, difficulty, elimination type) so the tracker wins over a hand edit, the
-// way catalog-sync-api.php does for the other sites. Not listed yet = nothing to
-// do and nothing to say. Best-effort, like the rest of this endpoint.
-if (isDeskType($project['productType'] ?? '')) {
+// AN ONLINE PUZZLE IS PLAYED ON THE PUZZLE DESK (isDeskType(), lib/puzzle-desk.php)
+// and its /puzzles card goes in the Puzzle Desk section (shelf "desk",
+// #puzzle-desk), never on the Puzzle Shelf. Two things happen on every Save:
+//   1. the Desk case, once the + on the form's Desk row has listed it, gets the
+//      synced fields re-copied (name, blurb, store link, release date,
+//      difficulty, elimination type), so the tracker wins over a hand edit;
+//   2. the card is published to the Desk section of /puzzles below, linking to
+//      the store (/go/shopify/<slug>, deskStore()) with the store's date.
+// Both best-effort; a Desk problem is reported beside the /puzzles result.
+$isDesk = isDeskType($project['productType'] ?? '');
+$desk   = null;   // the Desk case outcome, reported back as `desk`
+if ($isDesk) {
     require_once __DIR__ . '/../lib/linked-db.php';
     require_once __DIR__ . '/../lib/puzzle-desk.php';
     try {
-        // The Desk's own row: it adds the Shopify row's date (deskProjectRow()).
-        $project = deskProjectRow($pdo, $projectId) ?: $project;
+        // The Desk's own row adds the Shopify row's date and link (deskProjectRow()).
+        $project = array_merge($project, deskProjectRow($pdo, $projectId) ?: []);
         $vault = linkedDb('puzzle');
         $code  = normalizePuzzleCode($project['accessCode'] ?? '');
         $row   = deskCaseForCode($vault, $code);
         $state = deskCaseState($row);
-        if (!$state['listed']) syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Not on the Puzzle Desk yet — the + on its row lists it.']);
-        if (!$state['valid'])  syncOut(['ok' => true, 'synced' => false, 'kind' => 'desk', 'needs' => [deskListingNeeds($project, $state, $code)[0] ?? 'a valid playable case']]);
         $fields = deskListingFields($project, $projectId);
-        if ($fields['etsy_url'] === '' || $fields['blurb'] === '') {
-            syncOut(['ok' => true, 'synced' => false, 'kind' => 'desk', 'needs' => array_values(array_filter([
-                $fields['etsy_url'] === '' ? 'a slug' : null, $fields['blurb'] === '' ? 'the Blurb' : null]))]);
+        if (!$state['listed']) {
+            $desk = ['synced' => false, 'skipped' => 'Not on the Puzzle Desk yet — the + on its row lists it.'];
+        } elseif (!$state['valid']) {
+            $desk = ['synced' => false, 'needs' => [deskListingNeeds($project, $state, $code)[0] ?? 'a valid playable case']];
+        } elseif ($fields['etsy_url'] === '' || $fields['blurb'] === '') {
+            $desk = ['synced' => false, 'needs' => array_values(array_filter([
+                $fields['etsy_url'] === '' ? 'a slug' : null, $fields['blurb'] === '' ? 'the Blurb' : null]))];
+        } else {
+            deskWriteListing($vault, (int) $row['id'], $fields, false);
+            $desk = ['synced' => true,
+                     'released' => $fields['release_date'] === '' || $fields['release_date'] <= deskToday(),
+                     'releaseDate' => $fields['release_date']];
         }
-        deskWriteListing($vault, (int) $row['id'], $fields, false);
-        syncOut(['ok' => true, 'synced' => true, 'kind' => 'desk',
-                 'released' => $fields['release_date'] === '' || $fields['release_date'] <= deskToday(),
-                 'releaseDate' => $fields['release_date']]);
     } catch (Throwable $e) {
-        syncOut(['ok' => false, 'synced' => false, 'error' => 'the Puzzle Desk could not be updated ('
-            . (linkedDbConfigured('puzzle') ? 'the Puzzles database did not answer' : 'no Puzzles database settings') . ')'], 502);
+        $desk = ['synced' => false, 'error' => 'the Puzzle Desk could not be updated ('
+            . (linkedDbConfigured('puzzle') ? 'the Puzzles database did not answer' : 'no Puzzles database settings') . ')'];
     }
+    $kind = 'puzzle';
 }
 if ($kind === '') syncOut(['ok' => true, 'synced' => false, 'skipped' => 'Only elimination puzzles, puzzle books and mysteries are published to the sites.']);
 
@@ -143,16 +152,22 @@ if ($slug === '' || !preg_match('/^[a-z0-9-]+$/', $slug)) $needs[] = 'a slug';
 // A freebie is given away by email, so it has no Etsy listing to link to.
 if ($isBook) {
     if ($bookLink === '') $needs[] = 'a store link (the Etsy listing, or an Amazon KDP / Shopify / TPT link under eCommerce Platforms)';
+} elseif ($isDesk) {
+    if ($freeOn === '' && deskStoreListing($project) === '') {
+        $needs[] = deskStore($project) === 'shopify' ? 'the Shopify link (under eCommerce Platforms)' : 'the Etsy Listing';
+    }
 } elseif ($freeOn === '' && trim((string) ($project['listing'] ?? '')) === '') $needs[] = 'the Etsy Listing';
 if ($blurb === '')                                         $needs[] = 'the Blurb';
-if ($needs) syncOut(['ok' => true, 'synced' => false, 'kind' => $kind, 'needs' => $needs]);
+if ($needs) syncOut(['ok' => true, 'synced' => false, 'kind' => $kind, 'needs' => $needs, 'desk' => $desk]);
 
 $integrations = __DIR__ . '/../config/integrations.php';
 if (!is_file($integrations)) syncOut(['ok' => false, 'synced' => false, 'error' => 'config/integrations.php is missing on this server — upload it.'], 500);
 require_once $integrations;
 $api = defined('FRENIKADEVON_CATALOG_SYNC_API') ? FRENIKADEVON_CATALOG_SYNC_API : 'https://frenikadevon.com/catalog-sync-api.php';
 
-$release = substr(trim((string) ($project['releaseDate'] ?? '')), 0, 10);
+$release = $isDesk ? (string) ($fields['release_date'] ?? deskListingFields($project, $projectId)['release_date'])
+                  : substr(trim((string) ($project['releaseDate'] ?? '')), 0, 10);
+$deskStore = $isDesk ? deskStore($project) : '';
 $images  = [];
 // Both cuts for every kind: the square for hello, the 4:5 poster for the
 // /puzzles and /mystery shelves and the free-gift art. The site skips
@@ -166,12 +181,13 @@ $payload = [
     'slug' => $slug,
     'kind' => $kind,
     // Which /puzzles shelf: frenikadevon's PUZZLE_SHELVES ("books" or the default).
-    'shelf' => $isBook ? PUZZLE_BOOK_SHELF : 'puzzles',
+    'shelf' => $isBook ? PUZZLE_BOOK_SHELF : ($isDesk ? PUZZLE_DESK_SHELF : 'puzzles'),
     'item' => [
         'title'       => trim((string) $project['projectName']),
         'description' => $blurb,
         'link'        => $isBook ? $bookLink
-                       : ($freeOn !== '' && trim((string) ($project['listing'] ?? '')) === '' ? '' : prettyLinkFor('etsy', $slug)),
+                       : ($isDesk ? (deskStoreListing($project) === '' ? '' : prettyLinkFor($deskStore, $slug))
+                       : ($freeOn !== '' && trim((string) ($project['listing'] ?? '')) === '' ? '' : prettyLinkFor('etsy', $slug))),
         'freeOn'       => $freeOn,         // '' | 'puzzles' | 'mystery'
         'mysteryShelf' => $mysteryShelf,
         'theme'        => trim((string) ($project['theme'] ?? '')),
@@ -180,7 +196,7 @@ $payload = [
         'difficulty'  => $kind === 'puzzle' ? normalizeDifficulty($project['difficulty'] ?? '') : '',
         // The hello featured tile's button: "Get the <productType> on <store>".
         'productType' => $type,
-        'store'       => $isBook ? $bookStore['store'] : STORE_BUTTON_NAMES['etsy'],
+        'store'       => $isBook ? $bookStore['store'] : STORE_BUTTON_NAMES[$isDesk ? $deskStore : 'etsy'],
     ],
     'images' => (object) $images,
 ];
@@ -200,7 +216,7 @@ curl_close($ch);
 
 $remote = $body === false ? null : json_decode((string) $body, true);
 if (!is_array($remote) || empty($remote['ok'])) {
-    syncOut(['ok' => false, 'synced' => false, 'error' => is_array($remote) && isset($remote['error'])
+    syncOut(['ok' => false, 'synced' => false, 'desk' => $desk, 'error' => is_array($remote) && isset($remote['error'])
         ? 'frenikadevon: ' . $remote['error']
         : ($error !== '' ? 'Could not reach frenikadevon: ' . $error : 'frenikadevon returned HTTP ' . $status)], 502);
 }
@@ -208,7 +224,8 @@ if (!is_array($remote) || empty($remote['ok'])) {
 // A puzzle's campaign links become honest the moment its card first lands on
 // the shelf — the same moment api/puzzle-listing.php builds them for the +.
 $utm = 0;
-if ($kind === 'puzzle' && !empty($remote['added'])) {
+// Not for an Online Puzzle: its landing page is the Desk itself (PUZZLE_DESK_PAGE).
+if ($kind === 'puzzle' && !$isDesk && !empty($remote['added'])) {
     try { $utm = generateUtmLinks($pdo, $projectId, $isBook ? PUZZLE_BOOK_PAGE : PUZZLE_LANDING_PAGE, $slug); } catch (PDOException $e) { $utm = 0; }
 }
 
@@ -223,4 +240,6 @@ syncOut([
     'mysteryShelf' => $mysteryShelf,
     'hasImage'    => !empty($images),
     'utmGenerated' => $utm,
+    'shelf'       => $isBook ? PUZZLE_BOOK_SHELF : ($isDesk ? PUZZLE_DESK_SHELF : 'puzzles'),
+    'desk'        => $desk,
 ]);

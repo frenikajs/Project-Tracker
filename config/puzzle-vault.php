@@ -147,6 +147,16 @@ const PUZZLE_BOOK_PAGE  = PUZZLE_LANDING_PAGE . '#puzzle-books';
 const PUZZLE_BOOK_SHELF = 'books';
 
 /**
+ * The Puzzle Desk section of /puzzles (2026-11-20): an Online Puzzle's card,
+ * published on every Save by api/site-sync.php, goes here and never on the
+ * Puzzle Shelf. frenikadevon calls it shelf "desk" (PUZZLE_SHELVES in its
+ * landing-styles.php, list `puzzleDesk`, anchor #puzzle-desk). The project's
+ * landing page stays the Desk itself (PUZZLE_DESK_PAGE).
+ */
+const PUZZLE_DESK_SECTION_PAGE = PUZZLE_LANDING_PAGE . '#puzzle-desk';
+const PUZZLE_DESK_SHELF        = 'desk';
+
+/**
  * Where a puzzle book's shelf card links to: the /go/etsy/<slug> pretty link
  * when the Etsy listing is a link, else the first http(s) link among its
  * Amazon KDP / Shopify / TPT rows (the Details mirrors, sql/062). '' when it

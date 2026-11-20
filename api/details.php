@@ -682,7 +682,7 @@ if ($method === 'PUT') {
         // non-URL listing leaves the vault alone, same as linking does.
         // Best-effort: the save has already succeeded.
         $newPatreon = trim((string) ($patreonListing ?? ''));
-        if ($newPatreon !== $oldPatreonListing && isPuzzleType($productType)
+        if ($newPatreon !== $oldPatreonListing && isPuzzleType($productType) && !isDeskType($productType)
             && normalizePuzzleCode($accessCode) !== '') {
             $saved['vaultPatreonPost'] = syncPuzzlePatreonPost(normalizePuzzleCode($accessCode), $newPatreon);
         }

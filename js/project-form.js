@@ -394,11 +394,11 @@ function applyProductType(rawType) {
   document.getElementById('solutionCodeGroup').style.display = show ? '' : 'none';
 
   // Elimination type is narrower than the Solution Code above it: it is the
-  // badge describing how an ELIMINATION puzzle is solved, and means nothing on
-  // an Online Puzzle, so only that one type offers it. Same "never hide a value
-  // somebody entered" exception, though — a saved badge keeps the field on
-  // screen whatever the type.
-  const showElim = isEliminationPuzzleType(type) || getEliminationType() !== '';
+  // badge describing how an ELIMINATION puzzle is solved: the printable
+  // Elimination Puzzle and the Online Puzzle (an online elimination puzzle on
+  // the Puzzle Desk) offer it. Same "never hide a value somebody entered"
+  // exception — a saved badge keeps the field on screen whatever the type.
+  const showElim = isEliminationPuzzleType(type) || isDeskType(type) || getEliminationType() !== '';
   document.getElementById('eliminationTypeGroup').style.display = showElim ? '' : 'none';
 
   // Puzzles don't get expansion packs, so the checkbox goes — unless it is
@@ -949,7 +949,8 @@ function loadPuzzleLookups() {
   const hasCode  = document.getElementById('accessCode').value.trim() !== '' && !isRevealType(getProductType());
   const pending  = [];
 
-  if (!vaultRequested && (isPuzzle || hasCode)) {
+  // An Online Puzzle lives on the Puzzle Desk, never in the vault: no lookup.
+  if (!vaultRequested && !isDeskType(getProductType()) && (isPuzzle || hasCode)) {
     vaultRequested = true;
     pending.push(loadPuzzleVault(projectId));
   }
@@ -3489,6 +3490,9 @@ function showPuzzleVault(type) {
   // Puzzle types always; plus any project that HAS a puzzle in the vault, so
   // retyping a project can never hide a real puzzle it still owns. Same
   // reasoning as applyProductType() keeping a saved solution code visible.
+  // An Online Puzzle never shows it: it is played on the Puzzle Desk, and the
+  // Desk row (renderDeskRow()) is its panel.
+  if (isDeskType(type)) return false;
   return isPuzzleType(type) || !!(vaultState && vaultState.linked);
 }
 
@@ -3784,7 +3788,8 @@ async function runCodeCheck() {
   // lands savedPuzzleCode is '', so the saved code looked "typed" and every
   // open of a puzzle asked the vault about it twice. renderPuzzleVault() asks
   // again once the lookup lands if the box really does differ.
-  if (!isEditMode || !vaultLoaded || !typed || typed === savedPuzzleCode || !isPuzzleType(getProductType())) {
+  if (!isEditMode || !vaultLoaded || !typed || typed === savedPuzzleCode || !isPuzzleType(getProductType())
+      || isDeskType(getProductType())) {
     codeCheckSeq++;              // abandon anything still in flight
     codeCheck        = null;
     codeCheckPending = false;
@@ -4354,26 +4359,34 @@ async function syncToSites(id) {
     });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (data.skipped) return false;   // not a puzzle or mystery — nothing to say
+    // An Online Puzzle: the Desk case's own outcome rides along as `desk`
+    // (re-copied once the + has listed it), beside the /puzzles Desk section's.
+    if (data.desk) {
+      const d = data.desk;
+      if (d.synced) {
+        const when = d.released || !d.releaseDate ? 'live now' : `opens on ${formatDateOnly(d.releaseDate)}`;
+        showToast(`Updated on the Puzzle Desk — ${when}.`, 'success');
+      } else if (d.error) {
+        showToast(`Saved, but ${d.error}.`, 'error');
+      } else if (d.needs) {
+        showToast(`Saved, but the Puzzle Desk was left as it was — it needs ${d.needs.join(', ')}.`, 'info');
+      }
+      if (projectId) loadDeskRow(projectId);
+    }
     if (!res.ok || !data.ok) {
       showToast(`Saved, but not published to the websites: ${data.error || 'unknown error'}. Save again to retry.`, 'error');
       return true;
     }
     if (!data.synced) {
-      showToast(data.kind === 'desk'
-        ? `Saved, but the Puzzle Desk was left as it was — it needs ${data.needs.join(', ')}.`
-        : `Saved. Not on the websites yet — add ${data.needs.join(', ')} and save again.`, 'info');
-      return true;
-    }
-    if (data.kind === 'desk') {
-      // An Online Puzzle already on the Desk: its listing was re-copied there.
-      const when = data.released || !data.releaseDate ? 'live now' : `opens on ${formatDateOnly(data.releaseDate)}`;
-      showToast(`Updated on the Puzzle Desk — ${when}.`, 'success');
-      if (projectId) loadDeskRow(projectId);
+      showToast(`Saved. Not on the websites yet — add ${data.needs.join(', ')} and save again.`, 'info');
       return true;
     }
     const what  = data.freeOn
       ? `frenikadevon.com/${data.freeOn} as the free gift for joining the list`
-      : (data.kind === 'puzzle' ? 'the puzzle shelf, hello and Experiences'
+      : (data.kind === 'puzzle'
+        ? (data.shelf === 'desk' ? 'the Puzzle Desk section of /puzzles, hello and Experiences'
+          : data.shelf === 'books' ? 'the Puzzle Book Shelf, hello and Experiences'
+          : 'the puzzle shelf, hello and Experiences')
         : 'hello and Experiences' + (data.mysteryShelf ? ', and the /mystery shelf' : ''));
     const when  = data.released || !data.releaseDate ? 'live now' : `goes live on ${formatDateOnly(data.releaseDate)}`;
     const image = data.hasImage ? '' : ' (no product image yet)';

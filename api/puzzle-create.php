@@ -110,6 +110,12 @@ if ($fields['title'] === '') {
 // what counts, and it may legitimately be about to change. Warn, don't block:
 // the JSON's own productType is the better hint when the two disagree.
 $savedType = (string) ($project['productType'] ?? '');
+// An Online Puzzle is played on the Puzzle Desk, never created in the vault here.
+if (isDeskType($savedType) || ($savedType === '' && isDeskType($fields['productType']))) {
+    http_response_code(409);
+    echo json_encode(['error' => 'An Online Puzzle is not created in the Puzzle Vault. Author its case in the Puzzle Desk admin, then use + on the Puzzle Desk row.']);
+    exit;
+}
 $warning   = null;
 if ($savedType !== '' && !isPuzzleType($savedType) && !isPuzzleType($fields['productType'])) {
     $warning = 'This project is saved as "' . $savedType . '", not a puzzle type. '
