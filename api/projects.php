@@ -190,6 +190,72 @@ $BASE_SELECT = "
   LEFT JOIN Details d ON d.projectID = p.projectID$CHANNEL_JOIN
 ";
 
+/**
+ * The grid's Next Release column: every release date a project has, on every
+ * store it is sold on, and the soonest one still to come (else the latest one
+ * already past). Adds `releaseDates` ([{platform, date}], date order),
+ * `nextReleaseDate`, `nextReleasePlatform` and `nextReleasePast` to each row.
+ *
+ * Etsy and Patreon dates live in their own columns (Projects.releaseDate /
+ * patreonReleaseDate) and count only when the store list includes them, or
+ * when no list was ever recorded (salesPlatforms NULL, graded as before).
+ * Every other store's date is its ProductPlatforms row, read in ONE query for
+ * the whole list; a retired row is left out. An escape room adds its Early
+ * Release and Access Live dates. Best-effort: without the registry tables only
+ * the Etsy / Patreon / room dates are used.
+ */
+function addNextReleases(PDO $pdo, array &$rows): void {
+    if (!$rows) return;
+    $day = fn($v) => ($v && substr((string)$v, 0, 10) !== '0000-00-00') ? substr((string)$v, 0, 10) : null;
+
+    $other = [];
+    try {
+        if (registryReady($pdo) && schemaHasTable($pdo, 'ProductPlatforms')) {
+            $ids = array_map(fn($r) => (int)$r['projectID'], $rows);
+            $in  = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare("SELECT pp.projectID, pp.plannedDate, pl.name FROM ProductPlatforms pp
+                                     JOIN Platforms pl ON pl.platformID = pp.platformID
+                                    WHERE pp.projectID IN ($in) AND pl.slug NOT IN ('etsy', 'patreon')
+                                      AND pp.plannedDate IS NOT NULL AND pp.status <> 'retired'
+                                    ORDER BY pl.sortOrder");
+            $stmt->execute($ids);
+            foreach ($stmt->fetchAll() as $pp) {
+                if ($d = $day($pp['plannedDate'])) $other[(int)$pp['projectID']][] = ['platform' => $pp['name'], 'date' => $d];
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('addNextReleases: ' . $e->getMessage());
+    }
+
+    $today = date('Y-m-d');
+    foreach ($rows as &$r) {
+        $stores = dodSalesPlatforms($r);   // null = never recorded
+        $sells  = fn($k) => $stores === null || in_array($k, $stores, true);
+        $dates  = [];
+        if ($sells('etsy')    && ($d = $day($r['releaseDate'] ?? null)))        $dates[] = ['platform' => 'Etsy',    'date' => $d];
+        if ($sells('patreon') && ($d = $day($r['patreonReleaseDate'] ?? null))) $dates[] = ['platform' => 'Patreon', 'date' => $d];
+        foreach ($other[(int)$r['projectID']] ?? [] as $o) $dates[] = $o;
+        if ($d = $day($r['earlyReleaseDate'] ?? null)) $dates[] = ['platform' => 'Early Release', 'date' => $d];
+        if ($d = $day($r['accessLiveDate'] ?? null))   $dates[] = ['platform' => 'Access Live',   'date' => $d];
+        usort($dates, fn($a, $b) => strcmp($a['date'], $b['date']));
+
+        $next = null;
+        foreach ($dates as $x) { if ($x['date'] >= $today) { $next = $x; break; } }
+        $past = $next === null && $dates;
+        if ($past) $next = end($dates);
+
+        $r['releaseDates']        = $dates;
+        $r['nextReleaseDate']     = $next['date'] ?? null;
+        // Two stores launching the same day are both named ("Shopify, Puzzle Desk").
+        $r['nextReleasePlatform'] = $next
+            ? implode(', ', array_unique(array_map(fn($x) => $x['platform'],
+                  array_filter($dates, fn($x) => $x['date'] === $next['date']))))
+            : null;
+        $r['nextReleasePast']     = (bool)$past;
+    }
+    unset($r);
+}
+
 // ── GET /api/projects  or  GET /api/projects/:id ──────────────────────────────
 if ($method === 'GET') {
 
@@ -325,6 +391,8 @@ if ($method === 'GET') {
             $r['blocked']      = (bool)$r['blocked'];
         }
         unset($r);
+
+        addNextReleases($pdo, $rows);
 
         echo json_encode($rows);
     } catch (PDOException $e) {

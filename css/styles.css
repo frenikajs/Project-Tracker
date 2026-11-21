@@ -3897,3 +3897,10 @@ input[type="month"]::-webkit-date-and-time-value {
 .registry-banner { background: #fff4e5; border: 1px solid #f5c26b; border-radius: var(--radius-sm); padding: 8px 14px; margin: 0 0 14px; font-size: 0.9rem; }
 .registry-banner a { color: #8a4b00; text-decoration: none; }
 .registry-banner a:hover { text-decoration: underline; }
+
+/* Grid: Next Release cell (js/main.js nextReleaseHtml()). The date, then the
+   store it releases on underneath; a project with nothing left to release is
+   shown muted. */
+.next-release { display: inline-flex; flex-direction: column; line-height: 1.25; }
+.next-release-platform { font-size: 0.78em; color: var(--text-secondary); }
+.next-release.is-past, .next-release.is-past .next-release-platform { color: var(--text-muted); }

@@ -91,8 +91,7 @@ require_once __DIR__ . '/config/pretty-links.php';
               <th data-sort="projectName" data-sort-type="text">Project Name</th>
               <th data-sort="status"      data-sort-type="text">Status</th>
               <th data-sort="theme"       data-sort-type="text">Theme</th>
-              <th data-sort="releaseDate" data-sort-type="date">Etsy Release</th>
-              <th data-sort="patreonReleaseDate" data-sort-type="date">Patreon Release</th>
+              <th data-sort="nextReleaseSort" data-sort-type="date">Next Release</th>
               <th data-sort="lastUpdated" data-sort-type="date">Last Updated</th>
             </tr>
           </thead>

@@ -221,9 +221,29 @@ function renderSortHeaders() {
   });
 }
 
+// The Next Release cell: the soonest release still to come on any store the
+// project is sold on (api/projects.php addNextReleases()), labelled with that
+// store. When every date has passed it shows the last one, muted, as
+// "Released". The tooltip lists every release date the project has.
+function nextReleaseHtml(p) {
+  if (!p.nextReleaseDate) return '—';
+  const all = (p.releaseDates || [])
+    .map(x => `${x.platform}: ${formatDateOnly(x.date)}`).join('\n');
+  const label = p.nextReleasePast ? `Released · ${p.nextReleasePlatform}` : p.nextReleasePlatform;
+  return `<span class="next-release${p.nextReleasePast ? ' is-past' : ''}" title="${escapeHtml(all)}">` +
+    `${formatDateOnly(p.nextReleaseDate)}` +
+    `<span class="next-release-platform">${escapeHtml(label)}</span></span>`;
+}
+
 function renderProjects(projects) {
   const tbody   = document.getElementById('projectsTableBody');
   const countEl = document.getElementById('resultsCount');
+
+  // Sort key for Next Release: upcoming dates first (soonest at the top when
+  // ascending), then the ones already released.
+  projects.forEach(p => {
+    p.nextReleaseSort = p.nextReleaseDate ? (p.nextReleasePast ? '1' : '0') + p.nextReleaseDate : null;
+  });
 
   loadedProjects = projects;
   renderSortHeaders();
@@ -252,8 +272,7 @@ function renderProjects(projects) {
       </td>
       <td data-label="Status">${escapeHtml(p.status ?? '—')}</td>
       <td data-label="Theme">${escapeHtml(p.theme ?? '—')}</td>
-      <td data-label="Etsy Release">${formatDateOnly(p.releaseDate)}</td>
-      <td data-label="Patreon Release">${formatDateOnly(p.patreonReleaseDate)}</td>
+      <td data-label="Next Release">${nextReleaseHtml(p)}</td>
       <td data-label="Updated">${formatDate(p.lastUpdated)}</td>
     `;
     tr.addEventListener('click', () => openModal(p));
