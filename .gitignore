@@ -12,3 +12,6 @@ config/db - Copy.php
 
 # Uploaded product images (content, not code) — see config/project-images.php
 uploads/
+
+# Claude Code project notes (local only)
+CLAUDE.md
