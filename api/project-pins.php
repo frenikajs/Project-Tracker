@@ -76,6 +76,9 @@ if ($method === 'GET') {
                 $date = (new DateTimeImmutable($release))->modify(((int) $r['offsetDays'] >= 0 ? '+' : '') . (int) $r['offsetDays'] . ' days')->format('Y-m-d');
             }
             $pins[] = [
+                // The Done mark's key (api/copy-done.php): pins are replaced on
+                // re-import, so their ids change; an unchanged pin keeps this.
+                'key'         => sha1($r['title'] . "\n" . $r['description']),
                 'title'       => (string) $r['title'],
                 'description' => (string) $r['description'],
                 'date'        => $date,

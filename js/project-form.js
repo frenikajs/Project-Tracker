@@ -1361,6 +1361,125 @@ function renderImportantDates(dates) {
   });
 }
 
+// ── Done marks on the copy cards (sql/066, api/copy-done.php) ───────────────
+// Patreon Posts, Emails, Pinterest and Blog Posts each give every item a
+// ✓ Done button. A done item moves behind the card's "N done" toggle (not
+// persisted, like the completed to-dos one), so the card shows what is left.
+// Read once per page, shared by the four loaders.
+let copyDonePromise = null;
+let copyDoneState   = { available: false, done: {} };
+const copyDoneExpanded = {};
+
+function loadCopyDone(id) {
+  if (!copyDonePromise) {
+    copyDonePromise = fetch(`/api/copy-done.php?projectId=${id}`)
+      .then(res => res.ok ? res.json() : {})
+      .then(data => {
+        copyDoneState = { available: !!data.available, done: data.done || {} };
+        return copyDoneState;
+      })
+      .catch(() => copyDoneState);
+  }
+  return copyDonePromise;
+}
+
+function copyIsDone(kind, key) {
+  return (copyDoneState.done[kind] || []).includes(key);
+}
+
+/**
+ * Put a card's rows on the page: open ones in `list`, done ones behind a
+ * toggle right after it. `entries` = [{key, row}]; `rerender` redraws the card
+ * after a Done/Restore. Returns {open, done} counts.
+ */
+function placeCopyRows(kind, list, entries, rerender) {
+  const card = list.parentElement;
+  card.querySelectorAll(':scope > .copy-done-section, :scope > .copy-done-empty').forEach(el => el.remove());
+
+  const open = [], done = [];
+  entries.forEach(e => {
+    const isDone = !!e.key && copyIsDone(kind, e.key);
+    (isDone ? done : open).push(e);
+    e.row.classList.toggle('is-done', isDone);
+    if (copyDoneState.available && e.key) addCopyDoneButton(e.row, kind, e.key, isDone, rerender);
+  });
+  open.forEach(e => list.appendChild(e.row));
+
+  if (entries.length && !open.length) {
+    const empty = document.createElement('p');
+    empty.className = 'todos-empty copy-done-empty';
+    empty.textContent = 'All done!';
+    list.after(empty);
+  }
+  if (done.length) {
+    const section = document.createElement('div');
+    section.className = 'copy-done-section';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';   // inside #projectForm: a bare button would submit it
+    toggle.className = 'todos-completed-toggle';
+    const caret = document.createElement('span');
+    caret.className = 'todos-completed-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    const count = document.createElement('span');
+    count.textContent = `${done.length} done`;
+    toggle.append(caret, count);
+    const doneList = document.createElement('div');
+    doneList.className = 'patreon-posts copy-done-list';
+    done.forEach(e => doneList.appendChild(e.row));
+    const apply = () => {
+      const expanded = !!copyDoneExpanded[kind];
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      caret.textContent = expanded ? '▾' : '▸';
+      doneList.style.display = expanded ? '' : 'none';
+    };
+    toggle.addEventListener('click', () => { copyDoneExpanded[kind] = !copyDoneExpanded[kind]; apply(); });
+    apply();
+    section.append(toggle, doneList);
+    (card.querySelector(':scope > .copy-done-empty') || list).after(section);
+  }
+  return { open: open.length, done: done.length };
+}
+
+/** The ✓ Done / ↺ Restore button, beside the row's Copy (or blog links). */
+function addCopyDoneButton(row, kind, key, isDone, rerender) {
+  let actions = row.querySelector(':scope > .copy-done-actions, :scope > .blog-post-links');
+  if (!actions) {
+    actions = document.createElement('div');
+    actions.className = 'copy-done-actions';
+    const copy = row.querySelector(':scope > .patreon-post-copy');
+    if (copy) { row.insertBefore(actions, copy); actions.append(copy); }
+    else row.append(actions);
+  }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-secondary btn-sm';
+  btn.textContent = isDone ? '↺ Restore' : '✓ Done';
+  btn.title = isDone ? 'Put this back on the to-do list' : 'Mark done and hide it';
+  btn.addEventListener('click', () => setCopyDone(kind, key, !isDone, btn, rerender));
+  actions.append(btn);
+}
+
+async function setCopyDone(kind, key, done, button, rerender) {
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/copy-done.php', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ projectId, kind, key, done }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const keys = (copyDoneState.done[kind] || []).filter(k => k !== key);
+    if (done) keys.push(key);
+    copyDoneState.done[kind] = keys;
+    rerender();
+  } catch (err) {
+    console.error(err);
+    button.disabled = false;
+    showToast(`Could not update: ${err.message}`, 'error');
+  }
+}
+
 // ── Patreon Posts card (sql/058, api/patreon-posts.php) ─────────────────────
 // The skill's four Patreon posts for this project. Read-only: the copy arrives
 // with the Project Data.json import; this card is for copying it into Patreon.
@@ -1368,11 +1487,13 @@ async function loadPatreonPosts(id) {
   const card = document.getElementById('patreonPostsCard');
   const note = document.getElementById('patreonPostsNote');
   try {
+    const marks = loadCopyDone(id);
     const res  = await fetch(`/api/patreon-posts.php?projectId=${id}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     if (!data.available || !(data.posts || []).length) { card.style.display = 'none'; return; }
     note.style.display = 'none';
+    await marks;
     renderPatreonPosts(data.posts);
     card.style.display = '';
   } catch (err) {
@@ -1385,6 +1506,7 @@ async function loadPatreonPosts(id) {
 function renderPatreonPosts(posts) {
   const list  = document.getElementById('patreonPostsList');
   const today = todayChicago();
+  const entries = [];
   list.innerHTML = '';
 
   posts.forEach(post => {
@@ -1433,8 +1555,9 @@ function renderPatreonPosts(posts) {
     row.append(head);
     if (post.audience) row.append(audience);
     row.append(titleRow, copy);
-    list.appendChild(row);
+    entries.push({ key: post.postKey, row });
   });
+  placeCopyRows('patreon', list, entries, () => renderPatreonPosts(posts));
 }
 
 // ── Pinterest card (sql/061, api/project-pins.php) ──────────────────────────
@@ -1446,11 +1569,13 @@ async function loadProjectPins(id) {
   const note = document.getElementById('pinsNote');
   if (!card || !id) return;
   try {
+    const marks = loadCopyDone(id);
     const res  = await fetch(`/api/project-pins.php?projectId=${id}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     if (!data.available || !(data.pins || []).length) { card.style.display = 'none'; return; }
     note.style.display = 'none';
+    await marks;
     renderProjectPins(data.pins);
     card.style.display = '';
   } catch (err) {
@@ -1463,8 +1588,8 @@ async function loadProjectPins(id) {
 function renderProjectPins(pins) {
   const list  = document.getElementById('pinsList');
   const today = todayChicago();
+  const entries = [];
   list.innerHTML = '';
-  document.getElementById('pinsCount').textContent = `${pins.length} pin${pins.length === 1 ? '' : 's'}`;
 
   const copyBlock = (label, text) => {
     const wrap = document.createElement('div');
@@ -1516,8 +1641,12 @@ function renderProjectPins(pins) {
 
     row.append(copyBlock('Pin title', pin.title), copyBlock('Pin description', pin.description));
     if (pin.link) row.append(copyBlock('Destination link', pin.link));
-    list.appendChild(row);
+    entries.push({ key: pin.key, row });
   });
+  const counts = placeCopyRows('pin', list, entries, () => renderProjectPins(pins));
+  document.getElementById('pinsCount').textContent = counts.done
+    ? `${counts.open} of ${pins.length} to do`
+    : `${pins.length} pin${pins.length === 1 ? '' : 's'}`;
 }
 
 // ── Blog Posts card (sql/060, GET api/blog-sync.php) ─────────────────────────
@@ -1529,11 +1658,13 @@ async function loadBlogPosts(id) {
   const note = document.getElementById('blogPostsNote');
   if (!card || !id) return;
   try {
+    const marks = loadCopyDone(id);
     const res  = await fetch(`/api/blog-sync.php?projectId=${id}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     if (!data.available || !(data.posts || []).length) { card.style.display = 'none'; return; }
     note.style.display = 'none';
+    await marks;
     renderBlogPosts(data.posts);
     card.style.display = '';
   } catch (err) {
@@ -1554,6 +1685,7 @@ function formatBlogWhen(when) {
 function renderBlogPosts(posts) {
   const list  = document.getElementById('blogPostsList');
   const today = todayChicago();
+  const entries = [];
   list.innerHTML = '';
 
   posts.forEach(post => {
@@ -1607,8 +1739,9 @@ function renderBlogPosts(posts) {
       });
       row.append(links);
     }
-    list.appendChild(row);
+    entries.push({ key: post.key, row });
   });
+  placeCopyRows('blog', list, entries, () => renderBlogPosts(posts));
 }
 
 // ── Emails card (sql/059, api/project-emails.php) ───────────────────────────
@@ -1619,11 +1752,13 @@ async function loadProjectEmails(id) {
   const card = document.getElementById('projectEmailsCard');
   const note = document.getElementById('projectEmailsNote');
   try {
+    const marks = loadCopyDone(id);
     const res  = await fetch(`/api/project-emails.php?projectId=${id}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     if (!data.available || !(data.emails || []).length) { card.style.display = 'none'; return; }
     note.style.display = 'none';
+    await marks;
     renderProjectEmails(data.emails);
     card.style.display = '';
   } catch (err) {
@@ -1636,6 +1771,7 @@ async function loadProjectEmails(id) {
 function renderProjectEmails(emails) {
   const list  = document.getElementById('projectEmailsList');
   const today = todayChicago();
+  const entries = [];
   list.innerHTML = '';
 
   const copyLine = (label, text) => {
@@ -1680,8 +1816,9 @@ function renderProjectEmails(emails) {
     copy.title = 'Copy the email to the clipboard';
     copy.addEventListener('click', () => copyPatreonPost(email.body, copy));
     row.append(copy);
-    list.appendChild(row);
+    entries.push({ key: email.emailKey, row });
   });
+  placeCopyRows('email', list, entries, () => renderProjectEmails(emails));
 }
 
 /**
