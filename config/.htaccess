@@ -1,0 +1,11 @@
+# Deny all direct web access to the config folder. db.php holds the live MySQL
+# credentials and mcp.php holds the MCP bridge token; nothing here should ever
+# be fetched over HTTP. PHP still require()s these files from api/*.php,
+# mcp.php and oauth.php — this only blocks the browser.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

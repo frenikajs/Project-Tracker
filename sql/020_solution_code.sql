@@ -1,0 +1,32 @@
+-- ============================================================
+-- Project Tracker — Solution Code (puzzle types)
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.solutionCode — the code a solver enters to unlock the reveal.
+--
+-- WHY this is a tracker column and not just a pass-through:
+--
+-- The code already travelled through the tracker as the import's
+-- `completionCode` (see api/puzzle-sync.php), but it was only ever FORWARDED to
+-- the Puzzles DB and never stored here. That made it unrecoverable from the
+-- tracker — you could not check a puzzle's answer without opening the Puzzles
+-- admin, and a project whose sync was skipped ("code already exists") kept no
+-- record of it at all. It is now stored beside accessCode, the code it pairs
+-- with: accessCode gets the solver IN, solutionCode gets them OUT.
+--
+-- Same width and normalization as the Puzzles app's own completion_code
+-- (VARCHAR(20), trimmed + uppercased on write) so a value round-trips through
+-- both apps unchanged.
+--
+-- No backfill is possible: nothing in this database ever held the value. Puzzles
+-- already synced have it in the Puzzles DB's projects.completion_code, and can
+-- be filled in by hand from there.
+--
+-- It is nullable and not type-scoped by any constraint — Details.productType is
+-- a plain VARCHAR with no FK, so gating lives in config/dod.php (Review requires
+-- it for the puzzle types), not in the schema.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN solutionCode VARCHAR(20) NULL AFTER accessCode;

@@ -1,0 +1,24 @@
+{
+  "import_type": "giveaway",
+  "version": "1.0",
+  "title": "Win The Killer Is in the Ledger Early",
+  "slug": "giveaway-killer-in-the-ledger",
+  "kind": "launch_teaser",
+  "channel": "Simply Creative Puzzles",
+  "linkedProduct": "The Killer Is in the Ledger",
+  "prize": { "product": "The Killer Is in the Ledger", "kind": "digital", "winnerCount": 1 },
+  "entryGroup": "Puzzle Lovers",
+  "startDate": "2026-10-22",
+  "endDate": "2026-10-28",
+  "drawDate": "2026-10-29",
+  "eligibility": "US residents 18+",
+  "requireEmail": true,
+  "entryActions": [
+    { "platform": "Instagram", "action": "comment", "bonusEntries": 1, "instruction": "Comment your top suspect" },
+    { "platform": "Instagram", "action": "tag_friend", "bonusEntries": 1, "instruction": "Tag a friend in the comments" },
+    { "platform": "Instagram", "action": "share", "bonusEntries": 2, "instruction": "Share this post to your Story and tag us" },
+    { "platform": "Facebook", "action": "comment", "bonusEntries": 1, "instruction": "Comment your top suspect" }
+  ],
+  "rulesUrl": null,
+  "entryUrl": null
+}

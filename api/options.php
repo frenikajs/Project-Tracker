@@ -18,5 +18,5 @@ try {
     echo json_encode(array_column($stmt->fetchAll(), 'holiday'));
 } catch (PDOException $e) {
     http_response_code(500);
-    echo json_encode(['error' => 'Failed to retrieve holidays', 'detail' => $e->getMessage()]);
+    echo json_encode(['error' => 'Failed to retrieve holidays', 'detail' => errorDetail($e)]);
 }

@@ -1,0 +1,43 @@
+# ============================================================================
+# Pretty links -- the rewrite for frenikadevon.com's document-root .htaccess.
+#
+# >>> DO NOT PASTE THIS AS A STANDALONE BLOCK. <<<
+# Every RewriteRule on that site lives INSIDE the existing
+# `<IfModule mod_rewrite.c>` guard. Paste these two rules INTO that block,
+# directly under `RewriteEngine On` and ABOVE the `<name>.php` rule.
+#
+# A bare RewriteRule outside the guard is what takes the site down: on a host
+# where mod_rewrite is not loaded, Apache rejects the directive and returns
+# 500 for EVERY request in the directory -- including static files like
+# robots.txt, and including landing-api.php, which the tracker calls.
+#
+# Two more things that cause exactly that 500, both easy to do from Windows:
+#   * saving .htaccess as UTF-8 *with BOM* (Notepad's default). Save as
+#     "UTF-8 without BOM" -- VS Code's status bar, or Notepad++ > Encoding.
+#   * pasting PHP into .htaccess, or this file over the whole .htaccess.
+# Keep a backup of the working file before editing, and verify afterwards with
+# the curl checks in docs/pretty-links.md.
+#
+# Why ABOVE the `<name>.php` rule -- note this is NOT about landing pages,
+# which are served as per-slug .php stubs and never match a /go/ URL:
+#   * MultiViews is enabled on that site and runs in Apache's type_checker
+#     phase, BEFORE mod_rewrite's per-directory rules in fixup.
+#
+# THE SCRIPT MUST NOT BE NAMED go.php. That is rule 2 at the top of
+# frenikadevon's own .htaccess -- nothing may share a page's basename. With a
+# go.php present, MultiViews resolves /go/etsy/<slug> to it with "/etsy/<slug>"
+# as PATH_INFO and NO query string, so these rules never run and the redirector
+# sees no parameters. It is called listing-redirect.php for that reason.
+#
+# The patterns are tight on purpose: a lowercase channel, and the same
+# lowercase-hyphenated shape a project slug already has. Anything else falls
+# through to the normal rules rather than reaching go.php.
+# ============================================================================
+
+  # -- Pretty product links -------------------------------------------------
+  # /go/etsy/the-code-isnt-4837 -> listing-redirect.php?channel=etsy&slug=...
+  RewriteRule ^go/([a-z]+)/([a-z0-9-]+)/?$   listing-redirect.php?channel=$1&slug=$2   [L,QSA]
+
+  # A hand-trimmed /go or /go/etsy is somebody editing the URL, not a product
+  # link. Send them to the shop rather than to the redirector's 404 page.
+  RewriteRule ^go(/[a-z]+)?/?$               /                                        [R=302,L]

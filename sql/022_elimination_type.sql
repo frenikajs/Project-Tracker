@@ -1,0 +1,42 @@
+-- ============================================================
+-- Project Tracker — Elimination type (puzzle types)
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.eliminationType — which KIND of elimination puzzle this is:
+--      'suspect' (cross off names to unmask a culprit) or 'code' (cross off
+--      multi-digit codes until one works). Empty/NULL means "not stated".
+--
+-- WHY it is a tracker column rather than something derived:
+--
+-- frenikadevon's puzzle shelf badges every card with its elimination kind —
+-- $PUZZLE_TYPES in that site's landing-styles.php, the same two keys. Until now
+-- that badge was chosen by hand in landing-admin when the card was created. The
+-- project form can now add a card to the shelf in one click
+-- (api/puzzle-listing.php → frenikadevon puzzle-api.php), so the tracker has to
+-- know the kind at the moment the button is pressed. There is nothing to infer
+-- it from: the product type says "Elimination Puzzle" and stops there.
+--
+-- THE VALUES ARE THE OTHER SITE'S KEYS, deliberately — 'suspect' and 'code',
+-- stored lowercase, not "Suspect Elimination". They are posted straight across
+-- as the card's `type`, so storing a display label here would mean translating
+-- on every call and getting it wrong once. The authoritative list for this app
+-- is ELIMINATION_TYPES in config/puzzle-vault.php; js/project-form.js mirrors
+-- it for the form's radio buttons. Adding a third kind means editing all three.
+--
+-- VARCHAR, not ENUM, matching how Details.productType stores a type by name
+-- with no constraint: an unrecognised value is legal and simply badges nothing
+-- (frenikadevon drops an unknown type to "no badge" rather than refusing the
+-- card). That keeps imports lenient, which is the same trade every other type
+-- column in this schema makes.
+--
+-- No backfill: nothing in this database ever held the value. The three cards
+-- already on the shelf carry their type over there and can be filled in here by
+-- hand from landing-admin → Puzzle landing page.
+--
+-- Nullable and not gated by any constraint. It is NOT part of the Definition of
+-- Done: a puzzle with no stated kind still ships, it just carries no badge.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN eliminationType VARCHAR(20) NULL AFTER solutionCode;

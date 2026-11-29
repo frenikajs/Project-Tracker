@@ -23,12 +23,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (res.ok) {
         window.location.href = '/';
-      } else {
-        errorEl.textContent    = 'Incorrect password. Please try again.';
-        errorEl.style.display  = 'block';
-        passwordEl.value       = '';
-        passwordEl.focus();
+        return;
       }
+      // Only a 401 means the password was checked and was wrong. Everything
+      // else used to print "Incorrect password" too, so a busy host (its
+      // "temporarily unavailable" page is a 502/503/504) or the lockout after
+      // too many tries (429) read as a wrong password nobody had typed.
+      let message;
+      if (res.status === 401) {
+        message = 'Incorrect password. Please try again.';
+        passwordEl.value = '';
+      } else if (res.status === 429) {
+        let data = {};
+        try { data = await res.json(); } catch { /* not JSON */ }
+        message = (data.error || 'Too many attempts.') + ' (Locked for 15 minutes after 8 wrong tries.)';
+      } else {
+        message = `The server is busy and did not check your password (HTTP ${res.status}). `
+                + 'Wait a moment and try again.';
+      }
+      errorEl.textContent   = message;
+      errorEl.style.display = 'block';
+      passwordEl.focus();
     } catch {
       errorEl.textContent   = 'Connection error. Please try again.';
       errorEl.style.display = 'block';

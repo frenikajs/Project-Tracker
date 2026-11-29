@@ -1,0 +1,36 @@
+-- ============================================================
+-- Project Tracker — Special page
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.specialPage — a per-project URL for a one-off page that isn't a
+--      landing page: a bonus download, a printable extra, a giveaway entry
+--      form, a partner write-up. Whatever the project happens to need a link to.
+--
+-- WHY IT IS ON `Details` AND NOT BESIDE `Projects.landingPage`:
+--
+-- It looks like landingPage and deliberately does none of landingPage's work.
+-- That column is load-bearing in four places — the Definition of Done gate
+-- (config/dod.php), the Create Landing Page flow (api/landing-page.php), the
+-- UTM campaign links built from it (lib/utm.php), and the puzzle-shelf pinning
+-- in api/details.php. A second column beside it would invite every one of those
+-- readers to ask "…and which one did they mean?".
+--
+-- Putting it in `Details` puts it where it belongs by behaviour rather than by
+-- appearance: it is a plain per-project link, exactly like canva, dropbox,
+-- mockUps, listing, patreonListing and sequenceLink, all of which live there
+-- and none of which gate anything. That is also where the form shows it —
+-- Project Links & Details, beside the others.
+--
+-- It is NOT part of the Definition of Done, NOT part of the isIncomplete badge
+-- (every project predates the column, so folding it into either would badge the
+-- whole board the day this runs — the same reasoning as patreonListing in
+-- sql/021), and nothing generates campaign links from it.
+--
+-- VARCHAR(500) rather than the 250 the other Details links use, matching
+-- Projects.landingPage: a page URL with a query string is the one kind of value
+-- here that routinely runs long.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN specialPage VARCHAR(500) NULL AFTER sequenceLink;

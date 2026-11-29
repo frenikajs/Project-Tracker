@@ -1,0 +1,55 @@
+-- ============================================================
+-- Project Tracker — Difficulty
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.difficulty — how hard this thing is to solve, as one of five
+--      named levels: 'relaxing', 'thinking', 'scratching', 'snacks',
+--      'einstein'. Empty/NULL means "not stated".
+--
+-- WHY IT IS A STORED COLUMN rather than something inferred:
+--
+-- frenikadevon's puzzle shelf prints it under each card's title as a row of
+-- stars — one star for Relaxing up to five for Einstein-level — with the level's
+-- name in the tooltip. The project form can add a card to that shelf in one
+-- click (api/puzzle-listing.php → frenikadevon puzzle-api.php), so the tracker
+-- has to know the difficulty at the moment the + is pressed. Nothing else in
+-- this schema hints at it: the product type says "Elimination Puzzle" and the
+-- elimination type says "code", and neither says how hard it is.
+--
+-- THE VALUES ARE KEYS, NOT LABELS, and not star counts either — 'snacks',
+-- never 'Snacks Needed' and never 4. Same reasoning as eliminationType in
+-- sql/022: the key is posted straight across to frenikadevon, so a display
+-- label stored here would mean translating on every call and getting it wrong
+-- once. A star count would be worse — it would pin the wording of a level to a
+-- number, so renaming "Snacks Needed" would silently rewrite history. The
+-- authoritative list for this app is DIFFICULTY_LEVELS in
+-- config/puzzle-vault.php (key => [label, stars]); frenikadevon holds the same
+-- five keys in $PUZZLE_DIFFICULTIES in landing-styles.php. A sixth level means
+-- editing both.
+--
+-- ON `Details`, AND FOR EVERY PROJECT, not just the puzzle types. Difficulty is
+-- a property of the product — a mystery has one as surely as a puzzle does —
+-- and it gates nothing, so it belongs with the other plain per-project fields
+-- rather than beside a column something reads to decide whether work may
+-- advance. Only the puzzle shelf renders it today; that is a fact about who has
+-- a place to show it, not about who is allowed to have one.
+--
+-- VARCHAR, not ENUM, matching eliminationType and productType beside it: an
+-- unrecognised value is legal and simply shows no stars (frenikadevon drops an
+-- unknown key to "no rating" rather than refusing the card). That is the same
+-- trade every other type column in this schema makes, and it keeps imports
+-- lenient.
+--
+-- No backfill: nothing in this database ever held the value, and there is no
+-- honest default — "unrated" and "Relaxing" are different claims, and guessing
+-- would put a one-star badge on puzzles nobody has graded.
+--
+-- Nullable and gated by nothing. It is NOT part of the Definition of Done and
+-- NOT part of the isIncomplete badge: every project predates the column, so
+-- folding it into either would badge the whole board the day this runs (the
+-- same reasoning as patreonListing in sql/021 and specialPage in sql/023).
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN difficulty VARCHAR(20) NULL AFTER eliminationType;

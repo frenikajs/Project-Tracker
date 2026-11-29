@@ -1,0 +1,36 @@
+-- ============================================================
+-- Project Tracker — Patreon listing + pretty links
+-- Run against: dbs15601515
+--
+-- Adds:
+--   1. Details.patreonListing — the product's Patreon post URL.
+--
+-- WHY the existing column keeps its name:
+--
+-- `Details.listing` IS the Etsy listing and always was — it is what the
+-- Definition of Done requires before Review, what `isIncomplete` counts in
+-- api/projects.php, and what every skill-generated `Project Data.json` sends
+-- as `listing`. It is now LABELLED "Etsy Listing" wherever a person sees it,
+-- but renaming the column would break all of those at once. api/details.php
+-- accepts `etsyListing` as a write alias and echoes one back on read, exactly
+-- like `etsyReleaseDate` in sql/019 — so a new import can use the clearer name
+-- without a migration.
+--
+-- Patreon is a genuinely separate listing on a separate platform, launched days
+-- apart from Etsy, so it gets its own column rather than sharing one.
+--
+-- It is deliberately NOT part of the Definition of Done and NOT part of the
+-- `isIncomplete` badge rule. Every project in the table predates this column;
+-- folding it into either gate would badge the entire board on the day the
+-- migration runs, for a fact nobody has recorded yet.
+--
+-- No backfill is possible: nothing in this database ever held a Patreon URL.
+--
+-- Same width as `listing` (VARCHAR(250)) — these are URLs, and the pretty-link
+-- redirector (config/pretty-links.php, api/listing-link.php) reads the stored
+-- value verbatim as its redirect target, so whatever tracking parameters Etsy
+-- or Patreon hang off the end travel with it.
+-- ============================================================
+
+ALTER TABLE Details
+    ADD COLUMN patreonListing VARCHAR(250) NULL AFTER listing;

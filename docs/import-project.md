@@ -1,0 +1,383 @@
+# Importing projects from JSON
+
+Use the **Import JSON** button on the main project grid to create projects from a
+JSON document. You can paste JSON directly or choose a `.json` file.
+
+Each import upserts the project and then upserts its details
+(`PUT /api/details.php`). See [`import-project.example.json`](import-project.example.json)
+for a ready-to-use template.
+
+**Imports are matched to an existing project by `slug`.** If a project with the
+same `slug` already exists it is **updated in place** (`PUT /api/projects.php?id=`);
+otherwise a new project is created (`POST`). This is how the puzzle skill updates
+the project record you created earlier — the skill requires you to enter the slug
+so the import knows which card to update.
+
+**Imported projects move into `In Progress`.** Every import sets the project's
+Kanban status to `In Progress`, subject to the WIP limit below. If In Progress is
+already full (**max 3**), the project is still imported/updated but left in its
+current column, and the result reports a warning.
+
+## Format
+
+Provide **one project object**, or an **array of project objects** to import
+several at once.
+
+### Project fields
+
+| Field         | Required | Default            | Notes                                   |
+|---------------|----------|--------------------|-----------------------------------------|
+| `projectName` | yes      | —                  | Must be a non-empty string.             |
+| `slug`        | no       | from `projectName` | Lowercase, hyphenated identifier that must match the Dropbox folder name (e.g. `midnight-at-the-manor`). Auto-derived from `projectName` when omitted. |
+| `description` | no       | `null`             | **Legacy alias for `details.blurb`** (sql/024). The project no longer stores a description of its own — the value is written to the blurb when the bundle's `details` doesn't carry one. Send `blurb`; this is here so older files keep working. |
+| `status`      | no       | `"In Progress"`    | Kanban column: `Backlog`, `Next`, `In Progress`, `Review`, `Done`. Imports force `In Progress` regardless of this value (subject to the WIP limit). |
+| `releaseDate` | no       | `null`             | `YYYY-MM-DD`. **This is the Etsy release date** (the form labels it that way). `etsyReleaseDate` is accepted as an alias and wins when both are sent. |
+| `patreonReleaseDate` | no | `null`        | `YYYY-MM-DD`. The Patreon go-live day, tracked separately from Etsy. Omit it on an update and the stored value is kept. |
+| `price`       | no       | `null`             | Number, e.g. `12.00`.                   |
+| `channel`     | no       | the type's default | A registry **channel** name (`Simply Creative Puzzles`). An old name is accepted and corrected with a note; an unknown one is warned and the channel left unchanged. With no channel, the product type's default channel is used, but only if the project has none yet. The **brand** comes from the channel: a `brand` that disagrees is warned and ignored. (Registry_Spec.md §10.1) |
+
+### Details fields
+
+Details may be nested under a `"details"` key (as in the example) **or** placed
+flat alongside the project fields — both work.
+
+| Field          | Default             | Notes                               |
+|----------------|---------------------|-------------------------------------|
+| `theme`        | `null`              | Theme name.                         |
+| `productType`  | `"Online Mystery"`  | The **name** of a leaf Type from Diagnostics > Types (`Elimination Puzzle`, `Printable Mystery`, `Online Mystery`, …). `Online Sequence` is accepted as the old name of `Online Mystery`. A name not in the list is still stored, with a warning. Also selects which to-do templates the project shows. |
+| `season`       | *(left as is)*      | A season **key** from the registry's Seasons (Registry > Seasons & Holidays; `config/seasons.php` is the fallback). The label is accepted too, and so is a **holiday** name, which is stored as its season's key with a note ("Christmas Advent → season christmas"). Anything else saves as not set, with a warning. `holiday` is accepted as an older name for this field. Sent only when the bundle carries it. |
+| `hook`         | *(left as is)*      | One line (max 300) the marketing leads with. Part of the product's readiness check. Sent only when present. |
+| `audience`     | *(left as is)*      | Who it is for (max 300). Part of the readiness check. Sent only when present. |
+| `spineOverride` | *(left as is)*     | `early_access`, `teaser_only`, `evergreen` or `none`; replaces the type's launch spine. Sent only when present. |
+| `evergreenCadence` | *(left as is)*  | `monthly` or `quarterly` — how often an evergreen product is pushed. Sent only when present. |
+| `platforms`    | *(left as is)*      | The project's **eCommerce Platforms** rows **other than Etsy and Patreon** (those come from `releaseDate` / `listing` and the `patreon_live` milestone / `patreonListing`): `[ { "platform": "TPT", "role": "sale", "plannedDate": "YYYY-MM-DD", "listingUrl": "https://…", "status": "planned" } ]`. `role` is `early_access`, `launch`, `sustain` or `sale`. Names are resolved against the registry (Sales Platforms: Shopify, Amazon KDP, TPT, Own Website, Pop-up); Etsy/Patreon entries and unknown names are skipped with a warning. When present it **replaces** every row except Etsy's and Patreon's. An **Amazon KDP**, **Shopify** or **TPT** row makes its listing link required by the Definition of Done (at the Etsy listing's stage). A project whose stores were never recorded also gets Etsy (and Patreon, when it has a Patreon date or is an elimination puzzle) added, the stores it was already graded by. |
+| `notes`        | *(left as is)*      | Long free text (max 20,000 chars; sql/042). Sent only when the bundle carries it. |
+| `tagline`      | `null`              | Short one-line tagline (above blurb). |
+| `blurb`        | `null`              | Marketing blurb text.               |
+| `shortBlurb`   | *(left as is)*      | One line, **max 75 characters** — the only text on the project's **Quick Card** at the top of hello.frenikadevon.com on phones (the form's 📱 Add to Quick Cards button; sql/039). `quickCardBlurb` is accepted as an alias. Sent only when the bundle carries it, so a re-import never blanks one typed on the form. |
+| `accessCode`   | `null`              | Access / puzzle code. Free text for every type **except `Printable Mystery`**, where it is also the **Reveal host code** ([reveal.md](reveal.md)) and must be **6, 9 or 10 letters or digits**: `XXXXXX`, `XXXXXX-XXX` or `XXXXXX-XXXX` (e.g. `K7QMHP`). Any other length (`MANOR26`) fails the details save for a new code; a code already saved on the project keeps working. Online Mystery start codes, puzzle codes and every other type are unchanged. |
+| `solutionCode` | `null`              | The answer that unlocks the reveal — the counterpart to `accessCode`. Stored **uppercase**, max 20 chars. `completionCode` is accepted as an alias (they are the same fact), so an older puzzle bundle still fills it. Required by the Definition of Done before an `Elimination Puzzle` / `Online Puzzle` card can reach **Review**. |
+| `canva`        | `null`              | URL.                                |
+| `dropbox`      | `null`              | URL.                                |
+| `mockUps`      | `null`              | URL or folder name. Optional for `Elimination Puzzle` — every other type needs it to clear the grid's `!` badge. |
+| `listing`      | `null`              | The **Etsy** listing URL. `etsyListing` is accepted as an alias for the same field — send one name, not both. |
+| `patreonListing` | `null`            | The **Patreon** post URL. Not part of the Definition of Done and not part of the grid's `!` badge. |
+| `sequenceLink` | `null`              | URL.                                |
+| `specialPage`  | `null`              | A one-off page the project needs a link to (bonus download, printable extra, giveaway form). Up to 500 chars. Gates nothing — not in the Definition of Done, not in the grid's `!` badge. |
+| `expansionLink` | `null`             | Where the expansion pack is, revealed on the form by the `expansion` checkbox. Deliberately **not** the same field as `listing`, which is the product's own Etsy listing. |
+| `eliminationType` | `null`           | `suspect` or `code` — the badge on the product's card on frenikadevon's puzzle shelf. These are that site's own keys, so send the **key**, not a label. Empty is legal ("no badge"), so it is not part of the Definition of Done. |
+| `difficulty`   | `null`              | How hard it is to solve: one of `relaxing`, `thinking`, `scratching`, `snacks`, `einstein` (1–5 stars). Send the **key** — never the label and never the star count. Applies to **every** product type, not just puzzles. Empty draws nothing at all on the shelf, because "ungraded" and "Relaxing" are different claims. |
+| `pinterest`    | `false`             | Boolean.                            |
+| `expansion`    | `false`             | Boolean.                            |
+| `blog`         | `false`             | Boolean.                            |
+| `email`        | `false`             | Boolean.                            |
+| `socialMedia`  | `false`             | Boolean.                            |
+| `freeOn`       | *(left as is)*      | `puzzles` or `mystery` — makes this project the free gift for joining the list on that frenikadevon page (one per page; sql/038). Sent only when present. |
+| `mysteryShelf` | *(left as is)*      | Boolean — list this mystery on the /mystery shelf. Sent only when present. (The API writes `freeOn` and `mysteryShelf` together, so send both if you send either.) |
+
+**Elimination Puzzle only** — these are *not* stored in the tracker's `Details` table;
+they are forwarded straight to the Puzzles DB (see below) and ignored otherwise:
+
+| Field             | Default | Notes                                            |
+|-------------------|---------|--------------------------------------------------|
+| `hints`           | `[]`    | Array of hint strings, one per clue in clue order. **Max 10** — extras are dropped, blanks skipped. |
+| `completionNote`  | `null`  | The reveal shown after a solver enters the completion code. |
+| `completionCode`  | `null`  | **Legacy alias for `solutionCode` above** — the same fact under the name this file used before the tracker stored it. Either name fills the tracker field *and* seeds the Puzzles DB; send one, not both. |
+| `requestFeedback` | `true`  | Turns on the puzzle page's rating + feedback form. |
+
+Any omitted field falls back to its default. Project IDs and timestamps are
+assigned by the server, so do not include them.
+
+**Warnings never block an import.** Names the registry corrects or doesn't know
+(channel, brand, product type, season, platforms) come back from
+`POST /api/registry-import.php` as `warnings: [ {field, value, message, suggestion} ]`
+and are shown in the import's warning toast.
+
+### Important dates
+
+An optional `importantDates` object (top level, or nested inside `details`) seeds
+the read-only **Important Dates** card under the Definition of Done panel on the
+project form. (The card's own **Import Dates** button takes the same object for a
+project that isn't imported whole — see the last section.) It is a plain map of
+date key → `YYYY-MM-DD`:
+
+```json
+"importantDates": {
+  "patreon_coming_soon": "2026-09-08",
+  "email_coming_soon":   "2026-09-12",
+  "blog_post":           "2026-09-15",
+  "patreon_live":        "2026-09-15",
+  "email_available_now": "2026-09-15",
+  "patreon_remove":      "2026-10-15"
+}
+```
+
+| Key | Milestone |
+|-----|-----------|
+| `patreon_coming_soon` | Coming Soon post goes up on Patreon |
+| `patreon_sneak_peek`  | Sneak Peek post goes up on Patreon (see **Patreon posts** below) |
+| `email_coming_soon`   | "Coming Soon" email to subscribers |
+| `blog_craft_post`     | Behind-the-design blog post (see **Blog posts** below) |
+| `blog_post`           | Launch blog post (see **Blog posts** below) |
+| `patreon_live`        | The product itself is posted on Patreon — **also fills `Projects.patreonReleaseDate`** (see below) |
+| `patreon_free_tier`   | Free Tier post (elimination puzzles; see **Patreon posts** below) |
+| `patreon_hint_drop`   | Hint Drop post (elimination puzzles; see **Patreon posts** below) |
+| `email_available_now` | "Available Now / It's Live" email |
+| `patreon_review`      | Review post goes up on Patreon (see **Patreon posts** below) |
+| `patreon_remove`      | Product removed from Patreon (end of run; elimination puzzles stay on Patreon and don't send it) |
+| `blog_tips_post`      | The tips blog post goes live (9:00) — see **Blog posts** below. Etsy-anchored, so it moves with the release date |
+| `blog_evergreen_post` | The evergreen SEO blog post (see **Blog posts** below) |
+
+Notes:
+
+- These are **milestone dates, not tasks.** The matching to-do items still go in
+  the `marketing` section (Priorities app) — the card is the at-a-glance summary.
+- The **Etsy release date** is not repeated here; it stays the project's
+  `releaseDate` (`etsyReleaseDate` is accepted as an alias).
+- **`patreon_live` fills the Patreon Release Date field.** The milestone and
+  `Projects.patreonReleaseDate` are the same fact — the day the product goes live
+  on Patreon — so importing the milestone sets the field, and every
+  skill-generated `Project Data.json` already carries it (T−7 for puzzles, D for
+  the mystery games). Nothing had to change in the skills, and no JSON has to
+  state the date twice.
+  - If a JSON sends **both** `patreon_live` and a top-level `patreonReleaseDate`
+    with different dates, **the milestone wins** — it's written last and it's the
+    date the marketing timeline computed. A `patreonReleaseDate` sent without a
+    `patreon_live` milestone is used as-is.
+  - The sync is **one-way**: editing the Patreon Release Date on the form does
+    *not* rewrite the milestone, so the Important Dates card keeps showing the
+    launch plan as imported while the field shows what's true now.
+- Keys are stored in `ProjectDates` (`sql/013_project_dates.sql`) and upserted by
+  `PUT /api/project-dates.php?projectId=`. A key sent with `null` is deleted; keys
+  left out of the payload are untouched, so a re-import can revise one date.
+- **Custom keys are allowed.** An unknown key is stored as-is with a title-cased
+  label and sorts after the known milestones. To give it a proper label, send an
+  object instead of a string: `{"key": "print_run", "date": "2026-09-01", "label":
+  "Print run ordered", "notes": "…"}`. Known keys and their order live in
+  `config/project-dates.php`.
+- The sync is **best-effort**: a failure is a toast warning, not a failed import.
+
+### Blog posts (`blogPosts`)
+
+An optional **`blogPosts`** array at the top level of a project holds its posts for
+blog.frenikadevon.com, each in the blog's own **Import Post** format (the blog repo's
+`docs/BLOG_IMPORT.md`), tagged with its type. The puzzle skill writes four for every elimination
+puzzle:
+
+| `type` | What it is | Publishes at 9:00 on (`importantDates`) |
+|---|---|---|
+| `craft` | Behind the design | `blog_craft_post` (T−14) |
+| `launch` | The launch post | `blog_post` (T) |
+| `tips` | Best times to do an elimination puzzle | `blog_tips_post` (T+1) |
+| `evergreen` | An evergreen SEO post | `blog_evergreen_post` (T+14) |
+
+Each item is `{"type", "post"}` (plus an optional `dateKey`). After the dates are saved, the import
+posts them to `api/blog-sync.php` (`lib/blog-link.php`, table `ProjectBlogPosts`,
+`sql/060_project_blog_posts.sql`), which creates each on the blog through its token API, **scheduled**
+for 9:00 on its date (a date already past makes a draft) and linked to the project by its **slug**.
+`{etsy_link}` and `{puzzle_preview_link}` in a post's content are filled in at that moment. From then
+on every post follows the project: a release-date change moves it while it is still scheduled, and the
+product image's **`blog`** size (1600×1000) becomes its featured image. A failed create is retried on
+the next Save. A **re-import never makes a second post or overwrites one already on the blog**. The
+form's **Blog Posts** card lists each post with the date and time it is scheduled for, its status
+and links to view or edit it on the blog. An older bundle's single **`blogPost`** object is still
+accepted and becomes the `tips` post. Best-effort: failures are toast warnings.
+
+### Patreon posts (`patreonPosts`)
+
+An optional **`patreonPosts`** array at the top level of a project is the copy for the product's
+Patreon posts. The puzzle skill writes six for every elimination puzzle:
+
+| `type` | Title | Date (from `importantDates`) |
+|---|---|---|
+| `coming_soon` | `Coming Soon :: <name>` | `patreon_coming_soon` |
+| `sneak_peek` | `Sneak Peek :: <name>` | `patreon_sneak_peek` |
+| `sale` | `Elimination Puzzle :: <name>` (the post the files go on; Mystery Vault) | `patreon_live` |
+| `free_tier` | a catchy title (free members + public; a mini-puzzle that sells the upgrade) | `patreon_free_tier` |
+| `hint_drop` | a catchy title (Mystery Vault; a spoiler-free nudge) | `patreon_hint_drop` |
+| `review` | a catchy title of its own | `patreon_review` |
+
+Each item is `{"type", "title", "body"}` (plus an optional `dateKey` to point at another milestone,
+and an optional fallback `date`). After the dates are saved, the import PUTs them to
+`api/patreon-posts.php`, which stores one row per type in `ProjectPatreonPosts`
+(`sql/058_patreon_posts.sql`). The project form's **Patreon Posts** card lists them in order with the
+date each one goes out, who to post it to, the title (with its own 📋) and a **Copy** button that copies the post as
+rich text, links live. The date is read from the milestone at display time, so a rescheduled
+project moves its posts. In the body, `{puzzle_preview_link}` becomes the puzzle's Puzzle Vault **preview** page (`&preview=1`:
+the story and hints, no answer box or reveal), tagged as a Patreon visit (from the saved Puzzle Code) and `{etsy_link}` the `/go/etsy/<slug>` pretty link.
+A re-import replaces a post of the same type and leaves the others alone. Best-effort: a failure is a
+toast warning.
+
+### Emails (`emails`)
+
+An optional **`emails`** array at the top level of a project is the copy for its launch emails to the
+list. The puzzle skill writes two for every elimination puzzle:
+
+| `type` | Sent on (`importantDates`) | What it is |
+|---|---|---|
+| `teaser` | `email_coming_soon` (T−8, the day before the Patreon drop) | A teaser of the puzzle: Patreons get it tomorrow, a week before Etsy, and what Patreon members get |
+| `launch` | `email_available_now` (T, the Etsy release) | More about the puzzle, with the Etsy link |
+
+Each item is `{"type", "subject", "body"}` plus an optional `preview` (the inbox preview line), and the
+same optional `dateKey` / `date` as a Patreon post. After the dates are saved, the import PUTs them to
+`api/project-emails.php` (`ProjectEmails`, `sql/059_project_emails.sql`). The form's **Emails** card
+shows each one's send date and Copy buttons for the subject, the preview and the email (rich text,
+links live). `{puzzle_preview_link}` (the untagged preview page) and `{etsy_link}` are filled as for
+the Patreon posts. `{puzzle_vault_link}`, the older name, gives the same preview link. A
+re-import replaces an email of the same type. Best-effort.
+
+## Importing multiple projects
+
+```json
+[
+  { "projectName": "Project One", "status": "Backlog" },
+  { "projectName": "Project Two", "details": { "theme": "Christmas" } }
+]
+```
+
+## Bundled imports (project + marketing + content)
+
+The importer also accepts a **tagged bundle**: an array whose elements each carry
+an `import_type` of `"project"`, `"marketing"`, or `"content_calendar"` (the legacy
+value `"content"` is still accepted for the content section). This is what the
+puzzle skill's `Project Data.json` writes — one file that seeds three apps at once.
+
+```json
+[
+  { "import_type": "project",          "version": "1.0", "projectName": "…", "details": { … } },
+  { "import_type": "marketing",        "version": "1.0", "items": [ … ] },
+  { "import_type": "content_calendar", "version": "1.0", "product": "…", "items": [ … ] },
+  { "import_type": "post_drafts",      "version": "1.0", "product": "…", "items": [ … ] },
+  { "import_type": "content_guide",    "version": 1,     "guide": { "name": "…", … } }
+]
+```
+
+- **`project`** sections are imported here exactly like a plain project object
+  (create project + upsert details, and seed the Puzzles DB for elimination puzzles).
+- **`marketing`** sections are forwarded to `POST /api/marketing-sync.php`, which
+  inserts each `items[]` task into the **separate Priorities database** (the Daily
+  Issue Prioritizer app). Items use that app's schedule format
+  (`title`, `due_date`, `description`, `category`, `priority`, `goal`, `brand`);
+  `brand` maps to the task's Project and categories are created on demand.
+- **`content_calendar`** sections are forwarded to `POST /api/content-sync.php`, which
+  acts as a **server-side proxy** to the Content Generator app's token-authenticated
+  import endpoint (`POST https://content.frenikadevon.com/api.php?action=importcontent`,
+  `X-Api-Token` header). It wraps the `items[]` in a `content_calendar` envelope and
+  posts it; the Content app inserts each entry into its own `calendar_items` table and
+  de-duplicates on platform + date + caption. Items use that app's content calendar
+  format (`platform`, `caption`, `date`, `time`, `pillar`, `title`, `hashtags`, `link`,
+  `asset`, `notes`, `product`). The API URL and shared token live in `config/db.php`
+  (`$content_api_url` / `$content_api_token`). The direct Content-DB write
+  (`$content_db_*` / `linkedDb('content')`) is retained for possible future use but is no
+  longer the path imports take.
+
+- **Its Pinterest entries are also kept on the project** (`PUT /api/project-pins.php`, table `ProjectPins`,
+  `sql/061_project_pins.sql`), filed under the project named by the section's `product` (or the only
+  project in the bundle). Each pin keeps its `pin_title`, its `caption` as the description, its `date`
+  (stored as an offset from the Etsy release, so it moves when the release does), `time`, `link`, the
+  board named in its `steps` (`board: 'Board Name'`) and whether it is an idea-bank pin (`optional`).
+  The form's **Pinterest** card lists them with Copy buttons. A re-import replaces the project's pins.
+  The form's **Import Content** button does the same. Best-effort.
+- **`content_guide`** sections are forwarded to `POST /api/guide-sync.php`, which proxies
+  them to the Content Generator's `api.php?action=importguide` (same URL and token as
+  `content-sync`, action swapped; `$content_guide_api_url` in `config/db.php` overrides it).
+  The `guide` becomes that product's page in the Content Guide (filming scripts, shots,
+  props and spoiler rules for each Content Calendar post), replacing one with the same
+  name. Best-effort: a failure is a "Content Guide not sent" warning. The **Content Guide**
+  button on the project form's Marketing card opens it
+  (`https://content.frenikadevon.com/#guide=<project slug>`, matched there by the guide's `tracker_slug`, else by name).
+  Spec: the Content app's `docs/content-guide.md`.
+
+- **`post_drafts`** sections are forwarded to `POST /api/post-drafts-sync.php`, which
+  proxies them to the Content Generator's `api.php?action=importdrafts` (same URL and
+  token as `content-sync`, with the action swapped; `$content_drafts_api_url` in
+  `config/db.php` overrides it). The posts land on the Content app's **Posts** page as
+  **drafts** with a proposed time and an "Imported" badge; nothing goes out until
+  somebody presses **Approve & schedule** there. Items:
+  `{ platform, brand, text, link, hashtags, proposed_at ("YYYY-MM-DD HH:MM", Chicago),
+  pillar, giveaway, title }`. Only `threads` and `facebook` are accepted; `instagram`
+  is refused "needs an image" (make a Priorities task to create the image instead).
+  `brand` must be a Brands lane spelled exactly (the channel's name). The same text +
+  brand + platform already waiting is refused. Refusals and warnings are listed in
+  the import's warning toast.
+
+All these syncs are **best-effort**, exactly like the Puzzles sync: if the Priorities
+or Content DB is unreachable the project import still succeeds and the failure is
+shown as a toast warning. Their credentials live in `config/db.php`
+(`$priorities_db_*` / `linkedDb('priorities')` and `$content_db_*` / `linkedDb('content')`) — fill
+those in before the syncs work on a live host. A plain project object or array of
+project objects (no `import_type`) still imports as before.
+
+## Linking tasks, content and dates to a project without a Project Data import
+
+On an existing project, the **Marketing** card of the form has **Import Tasks** and
+**Import Content**, and the **Important Dates** card has **Import Dates**. Each opens
+the same dialog. Import Tasks and Import Content take:
+
+- the skill's standalone `Marketing Timeline.json` (`{"import_type":"schedule", "items":[…]}`)
+  or `Content Calendar.json` (`{"type":"content_calendar", "items":[…]}`),
+- a whole `Project Data.json` bundle (only the matching `marketing` / `content_calendar`
+  section is used), or
+- a bare array of items.
+
+The items go to the same endpoints as a bundle import, with the project's id. The server
+sets every task's `category`, and every post's `product`, to the project's **saved name**,
+so they are filed under the project exactly as a bundle import would file them, whatever
+name the file carried. Tasks whose title, category and due date already exist in
+Priorities are skipped, so importing twice does not create duplicates.
+
+**Import Dates** takes the `importantDates` out of a whole `Project Data.json` (the
+skills write no standalone dates file), a single project object, an
+`{"importantDates": …}` wrapper, or the bare map / list of dates itself. It sends them
+to the same `PUT /api/project-dates.php` as a bundle import, so they land the same way:
+dates the file doesn't mention are left alone, and `patreon_live` also sets the Patreon
+Release Date (the form's field is updated to match). Nothing else in the file is
+imported — not the status, not the details, not the Etsy release date.
+
+That last point is why the dialog can ask twice. Every milestone is stored with its
+offset from the project's **saved** Etsy Release Date, which is what lets a later
+change to the release date drag the plan with it. A bundle import saves the release
+date first; Import Dates cannot. So when the project has no Etsy Release Date saved, or
+the file's `releaseDate` differs from the saved one, the dialog says so and the button
+becomes **Import Anyway**. The fix is to save the right release date first, because
+correcting it after the import would move every imported date by the difference. An
+Escape Room is never asked, since it has no Etsy date.
+
+## Elimination Puzzles also seed the Puzzles DB
+
+When an imported project has `productType: "Elimination Puzzle"` (or the legacy
+`"Online Puzzle"`), the import does one
+extra step after creating the project + details: it `POST`s to
+`/api/puzzle-sync.php`, which seeds a matching puzzle row in the **separate
+Puzzles database** that backs `puzzles.frenikadevon.com`.
+
+- **Keyed on the Puzzle Code** — `accessCode` becomes the puzzle's `code` (the
+  `?code=` value in its Puzzle URL), which is UNIQUE over there. Codes are stored
+  **uppercase**, matching that app's `normalize_code()`, or its lookups would miss.
+- **Field mapping:** `projectName → title`, `accessCode → code`,
+  `vaultDescription → description` (**never the blurb**), `vaultInstruction → instruction`,
+  `productType → puzzle_type` (`Elimination Puzzle`), `vaultCompletionNote → completion_note`,
+  `solutionCode` (or its `completionCode` alias) `→ completion_code`,
+  `requestFeedback → request_feedback`
+  (defaults to **on** — every elimination puzzle collects feedback).
+  The four `vault*` fields are also stored on the project (sql/047, hidden from the form)
+  so **Create in Vault** can send them later. `hints` / `completionNote` are accepted as
+  older names for `vaultHints` / `vaultCompletionNote`.
+- **Hints become the puzzle's notes.** Each entry of `vaultHints` is inserted as one
+  `notes` row in clue order (`position` 1…N, capped at **10**) — that's what the
+  puzzle's page shows as the per-clue hints.
+- **The completion code is what makes the note reachable.** `complete.php` refuses
+  to reveal a completion note on a puzzle with no code, so sending the note without
+  the code leaves it hidden until you fill the code in via the Puzzles admin.
+- **The puzzle row and its hints are written in one transaction**, so a failure
+  part-way never leaves a puzzle that looks complete but has no hints.
+- How-to-play `instruction` text and any uploaded file are still left empty for you
+  to fill in the Puzzles admin.
+- **Duplicate codes are skipped**, never overwritten — re-importing the same
+  puzzle won't clobber anything you've since edited in the Puzzles DB.
+- **Best-effort:** if the Puzzles DB is unreachable, the tracker import still
+  succeeds; the failure is shown as a toast warning, not a hard error.
+
+Connection credentials for the Puzzles DB live in `config/db.php` (the
+`$puzzle_db_*` constants / `linkedDb('puzzle')`). Fill those in before this works on a
+live host. Non-puzzle projects (`Online Sequence`) never touch the Puzzles DB.
