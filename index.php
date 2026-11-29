@@ -234,6 +234,10 @@ require_once __DIR__ . '/config/pretty-links.php';
                   <span class="summary-value" id="summaryHostPack"></span>
                 </div>
                 <div class="summary-bool-item">
+                  <span class="summary-label">Add-On</span>
+                  <span class="summary-value" id="summaryAddOn"></span>
+                </div>
+                <div class="summary-bool-item">
                   <span class="summary-label">Patreon Live (Scheduled)</span>
                   <span class="summary-value" id="summaryPatreonLive"></span>
                 </div>

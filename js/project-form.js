@@ -88,6 +88,24 @@ function isHostPackType(type) {
   return HOST_PACK_TYPES.some(t => t.toLowerCase() === String(type ?? '').toLowerCase());
 }
 
+// The types that can have an Add-On (sql/068): every child of the Mystery
+// parent in Diagnostics > Types, so a mystery type added there later qualifies
+// with no code change. The four named here are the fallback for a type list
+// that failed to load. Visibility only, like HOST_PACK_TYPES.
+const ADD_ON_PARENT = 'Mystery';
+const ADD_ON_TYPES  = ['Printable Mystery', 'Online Mystery', 'Interactive Mystery', 'Combo Mystery'];
+
+function isAddOnType(type) {
+  const name = String(type ?? '').trim().toLowerCase();
+  if (name === '') return false;
+  const row = productTypes.find(t => String(t.typeName).toLowerCase() === name);
+  if (row && row.parentID != null) {
+    const parent = productTypes.find(t => t.typeID === row.parentID);
+    if (parent) return String(parent.typeName).toLowerCase() === ADD_ON_PARENT.toLowerCase();
+  }
+  return ADD_ON_TYPES.some(t => t.toLowerCase() === name);
+}
+
 // Types that never have an add-on: no Expansion Pack and no Host Pack. Like
 // the puzzle rule, a box already ticked keeps showing so it can be cleared.
 // Matched by name, so renaming the type in Diagnostics means editing this list.
@@ -422,8 +440,15 @@ function applyProductType(rawType) {
   const showHostPack = !isOffEtsyType(type) && ((isHostPackType(type) && !isNoAddonType(type)) || hostPack.checked);
   document.getElementById('hostPackLabel').style.display = showHostPack ? '' : 'none';
 
+  // Add-On: the Mystery types only, kept on screen once ticked, never for an
+  // off-Etsy type (the server clears it).
+  const addOn = document.getElementById('addOn');
+  const showAddOn = !isOffEtsyType(type) && ((isAddOnType(type) && !isNoAddonType(type)) || addOn.checked);
+  document.getElementById('addOnLabel').style.display = showAddOn ? '' : 'none';
+
   renderExpansionLink();
   renderHostPackLink();
+  renderAddOnLink();
 
   // Difficulty is shown for every type except the printables and digital
   // products — a sticker sheet is not easy or hard. A saved rating keeps it on
@@ -521,6 +546,22 @@ function renderHostPackLink() {
 }
 
 /**
+ * Show the Add-On Link field only when there is an add-on to link to: same
+ * rules as renderHostPackLink(), for the Mystery types (sql/068).
+ */
+function renderAddOnLink() {
+  const group = document.getElementById('addOnLinkGroup');
+  const input = document.getElementById('addOnLink');
+  if (!group || !input) return;
+
+  const checked = document.getElementById('addOn').checked;
+  const show    = !isEscapeRoomForm()
+               && ((checked && isAddOnType(getProductType())) || input.value.trim() !== '');
+  group.style.display = show ? '' : 'none';
+  renderAddonSlug('addOn', checked);
+}
+
+/**
  * The Expansion Pack / Host Pack slug (sql/044), which Metrics matches against
  * that pack's Etsy SKU.
  *
@@ -530,7 +571,7 @@ function renderHostPackLink() {
  * following the project slug until someone types in it.
  */
 const ADDON_SLUG_MAX = 32;
-const ADDON_SLUG_SUFFIX = { expansion: 'exp', hostPack: 'host' };
+const ADDON_SLUG_SUFFIX = { expansion: 'exp', hostPack: 'host', addOn: 'addon' };
 
 // <project slug>-<suffix>, within ADDON_SLUG_MAX (Etsy's 32-character SKU
 // limit). Project slugs are held to 27 so '-exp' / '-host' always fit; one saved
@@ -1221,8 +1262,10 @@ function populateDetails(detail) {
   document.getElementById('expansion').checked  = !!detail.expansion;
   document.getElementById('hostPackLink').value = detail.hostPackLink ?? '';
   document.getElementById('hostPack').checked   = !!detail.hostPack;
+  document.getElementById('addOnLink').value    = detail.addOnLink ?? '';
+  document.getElementById('addOn').checked      = !!Number(detail.addOn ?? 0);
   // A saved pack slug is somebody's choice, not the automatic default.
-  for (const kind of ['expansion', 'hostPack']) {
+  for (const kind of ['expansion', 'hostPack', 'addOn']) {
     const input = document.getElementById(`${kind}Slug`);
     input.value = detail[`${kind}Slug`] ?? '';
     input.dataset.auto = '';
@@ -2533,6 +2576,8 @@ async function handleSubmit(e) {
     // matching what api/details.php stores for that type.
     expansion:   !isEscapeRoomForm() && document.getElementById('expansion').checked,
     hostPack:    !isEscapeRoomForm() && document.getElementById('hostPack').checked,
+    // Add-On (sql/068): its own guarded write on the server.
+    addOn:       !isEscapeRoomForm() && document.getElementById('addOn').checked,
     blog:        document.getElementById('blog').checked,
     email:       document.getElementById('email').checked,
     socialMedia: document.getElementById('socialMedia').checked,
@@ -2551,9 +2596,11 @@ async function handleSubmit(e) {
     specialPage:  document.getElementById('specialPage').value.trim()  || null,
     expansionLink: isEscapeRoomForm() ? null : (document.getElementById('expansionLink').value.trim() || null),
     hostPackLink:  isEscapeRoomForm() ? null : (document.getElementById('hostPackLink').value.trim()  || null),
+    addOnLink:     isEscapeRoomForm() ? null : (document.getElementById('addOnLink').value.trim()     || null),
     // Each pack's own slug for its Etsy SKU (sql/044); null when not ticked.
     expansionSlug: addonSlugValue('expansion'),
     hostPackSlug:  addonSlugValue('hostPack'),
+    addOnSlug:     addonSlugValue('addOn'),
     // The escape room's own fields. Sent for every type, like hostPack — the
     // server stores them unconditionally, and the form only offers them to
     // Escape Room (plus any project already holding a value).
@@ -3126,6 +3173,7 @@ const OPEN_LINK_FIELDS = {
   specialPage:    { button: 'openSpecialBtn',  label: 'Special page' },
   expansionLink:  { button: 'openExpansionBtn', label: 'Expansion pack' },
   hostPackLink:   { button: 'openHostPackBtn',  label: 'Host pack' },
+  addOnLink:      { button: 'openAddOnBtn',     label: 'Add-on' },
 };
 
 /** The value as an openable URL, or '' when it isn't one. */
@@ -6293,15 +6341,17 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('expansion').addEventListener('change', renderExpansionLink);
   // Same for Host Pack, which has its own checkbox and its own link field.
   document.getElementById('hostPack').addEventListener('change', renderHostPackLink);
+  document.getElementById('addOn').addEventListener('change', renderAddOnLink);
   // A pack slug still on its automatic default follows the project slug (and
   // the name, while the slug is blank); typing in it makes it a choice.
   for (const id of ['slug', 'projectName']) {
     document.getElementById(id).addEventListener('input', () => {
       renderExpansionLink();
       renderHostPackLink();
+      renderAddOnLink();
     });
   }
-  for (const kind of ['expansion', 'hostPack']) {
+  for (const kind of ['expansion', 'hostPack', 'addOn']) {
     document.getElementById(`${kind}Slug`).addEventListener('input', (e) => {
       e.target.dataset.auto = '';
     });

@@ -80,6 +80,7 @@ Two core tables in a 1:1 relationship on `projectID`, plus auxiliary tables that
 | `pinterest`, `expansion`, `blog`, `email`, `socialMedia` | original / 004 | Booleans. All but `expansion` are the four **marketing flags** the Definition of Done requires before Done; they live in their own sidebar "Marketing" card. |
 | `hostPack`, `hostPackLink` | `sql/028` | Expansion Pack's twin for printable mysteries. |
 | `expansionSlug`, `hostPackSlug` | `sql/044` | Each pack's own slug (VARCHAR 32 — Etsy's SKU limit), so Metrics can file a pack's sales apart from the game. The form fills `<project slug>-exp` / `-host` while the box is ticked (editable). Lowercased, shape- and length-checked, and **unique across every project slug and every other pack** (409 otherwise — two products under one SKU would merge their revenue). Nulled when the pack is unticked or the type is an escape room. Guarded UPDATE; sent to Metrics by `api/released-projects.php`. |
+| `addOn`, `addOnLink`, `addOnSlug` | `sql/068` | The Mystery types' third pack, the same shape as Host Pack: the box, where it is sold, and its own SKU slug (default `<slug>-addon`, unique like the other pack slugs). Offered to every child of the Mystery parent (kept on screen once ticked); cleared for off-Etsy types. Its own guarded UPDATE, written only when `addOn` is sent; `addOnSlug` goes to Metrics in `api/released-projects.php`. |
 | `patreonLive` | `sql/029` | **Patreon Live (Scheduled)** — confirmation the Patreon post is up or queued. A Review gate whenever a Patreon date is set. |
 | `roomNumber`, `betaStartDate`, `betaEndDate`, `earlyReleaseDate`, `earlyReleasePrice`, `accessLiveDate` | `sql/035` | Escape-room fields. `roomNumber` is UNIQUE and is the only link to Metrics' room revenue. |
 | `isSpecial` | `sql/036` | The exception flag (collaboration, freebie, not on Patreon). Waives the elimination puzzle's Patreon date; requires `specialPage` in return. |
@@ -694,6 +695,7 @@ The registry's starting rows come from `lib/registry-seed.php` — insert-only a
 | `042_notes.sql` | `Details.notes` (TEXT). |
 | `043_blog_link.sql` | `Details.blogPostJson` / `blogPostId` / `blogPostAt` / `blogImageSha` — the project's blog post link. |
 | `044_addon_slugs.sql` | `Details.expansionSlug` / `hostPackSlug` (VARCHAR 32) — per-pack SKU slugs for Metrics. |
+| `068_add_on.sql` | `Details.addOn` + `addOnLink` + `addOnSlug` — the Mystery types' Add-On. |
 | `045_project_prompts_done.sql` | `ProjectPromptsDone` — per-project ✓ Done marks for the Content app's Marketing Prompts. |
 | `046_todo_linked_field.sql` | `Todos.linkedField` — a to-do that completes itself when a project field is filled. |
 | `047_puzzle_vault_copy.sql` | `Details.vaultDescription` / `vaultInstruction` / `vaultHints` / `vaultCompletionNote`. |

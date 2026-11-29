@@ -43,6 +43,8 @@ const TODO_LINK_FIELDS = [
     'expansionLink'      => ['label' => 'Expansion Pack Link',    'source' => 'Details'],
     'hostPackSlug'       => ['label' => 'Host Pack Slug',         'source' => 'Details'],
     'hostPackLink'       => ['label' => 'Host Pack Link',         'source' => 'Details'],
+    'addOnSlug'          => ['label' => 'Add-On Slug',            'source' => 'Details'],
+    'addOnLink'          => ['label' => 'Add-On Link',            'source' => 'Details'],
     'roomNumber'         => ['label' => 'Room #',                 'source' => 'Details'],
     'betaStartDate'      => ['label' => 'Beta Start Date',        'source' => 'Details'],
     'betaEndDate'        => ['label' => 'Beta End Date',          'source' => 'Details'],

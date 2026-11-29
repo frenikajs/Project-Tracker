@@ -3317,7 +3317,9 @@ a.btn-puzzle-links {
 #expansionSlugGroup,
 #expansionLinkGroup,
 #hostPackSlugGroup,
-#hostPackLinkGroup {
+#hostPackLinkGroup,
+#addOnSlugGroup,
+#addOnLinkGroup {
   margin-top: 14px;
 }
 

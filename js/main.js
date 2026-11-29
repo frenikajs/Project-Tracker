@@ -433,6 +433,7 @@ function populateSummaryDetails(detail) {
   document.getElementById('summaryPinterest').textContent  = detail?.pinterest ? 'Yes' : 'No';
   document.getElementById('summaryExpansion').textContent  = detail?.expansion  ? 'Yes' : 'No';
   document.getElementById('summaryHostPack').textContent   = detail?.hostPack   ? 'Yes' : 'No';
+  document.getElementById('summaryAddOn').textContent      = Number(detail?.addOn ?? 0) ? 'Yes' : 'No';
   document.getElementById('summaryBlog').textContent       = detail?.blog       ? 'Yes' : 'No';
   document.getElementById('summaryEmail').textContent      = detail?.email      ? 'Yes' : 'No';
   document.getElementById('summarySocialMedia').textContent = detail?.socialMedia ? 'Yes' : 'No';
@@ -1175,6 +1176,9 @@ async function importOne(item) {
       // Each pack's own Etsy SKU slug (sql/044), sent only when the bundle
       // has it so a re-import can't blank one set on the form.
       ...pickPresent(details, ['expansionSlug', 'hostPackSlug']),
+      // The mysteries' Add-On (sql/068), only when the bundle has it: the
+      // server writes it only when `addOn` is sent.
+      ...pickPresent(details, ['addOn', 'addOnLink', 'addOnSlug']),
       blog:         !!details.blog,
       email:        !!details.email,
       socialMedia:  !!details.socialMedia,

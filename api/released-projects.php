@@ -130,14 +130,23 @@ try {
     // Added to each project only when set. Its own try, like `rooms` below:
     // a database without sql/044 just sends no pack slugs.
     try {
-        $packs = $pdo->query('SELECT projectID, expansionSlug, hostPackSlug FROM Details
-                               WHERE expansionSlug IS NOT NULL OR hostPackSlug IS NOT NULL')
+        // The Add-On's slug (sql/068) rides along once its column exists.
+        $packCols = ['expansionSlug', 'hostPackSlug'];
+        try {
+            $pdo->query('SELECT addOnSlug FROM Details LIMIT 0');
+            $packCols[] = 'addOnSlug';
+        } catch (PDOException $e) {
+            // sql/068 not run yet.
+        }
+        $packs = $pdo->query('SELECT projectID, ' . implode(', ', $packCols) . ' FROM Details
+                               WHERE ' . implode(' IS NOT NULL OR ', $packCols) . ' IS NOT NULL')
                      ->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
         foreach ($projects as &$project) {
             $pack = $packs[$project['projectID']] ?? null;
             if ($pack === null) continue;
-            if ($pack['expansionSlug'] !== null) $project['expansionSlug'] = $pack['expansionSlug'];
-            if ($pack['hostPackSlug']  !== null) $project['hostPackSlug']  = $pack['hostPackSlug'];
+            foreach ($packCols as $col) {
+                if ($pack[$col] !== null) $project[$col] = $pack[$col];
+            }
         }
         unset($project);
     } catch (PDOException $e) {

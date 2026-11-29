@@ -1043,6 +1043,13 @@ require_once __DIR__ . '/config/reveal.php';
               <input type="checkbox" id="hostPack" class="checkbox-input">
               <span class="checkbox-text">Host Pack</span>
             </label>
+            <!-- The mysteries' third pack (sql/068): an add-on sold as its own
+                 product. Offered to the Mystery types only (unless already
+                 ticked, same rule as above). renderAddOnLink() owns it. -->
+            <label class="checkbox-label" id="addOnLabel">
+              <input type="checkbox" id="addOn" class="checkbox-input">
+              <span class="checkbox-text">Add-On</span>
+            </label>
           </div>
 
           <!--
@@ -1131,6 +1138,44 @@ require_once __DIR__ . '/config/reveal.php';
               >
               <button type="button" class="btn btn-secondary btn-open-link" id="openHostPackBtn"
                       aria-label="Open the host pack link in a new tab">&#127758;</button>
+            </div>
+          </div>
+
+          <!--
+            The Add-On's own slug (sql/068), which Metrics matches against its
+            Etsy SKU. Shown while the box is ticked; ticking it fills in
+            <project slug>-addon. renderAddOnLink() owns the visibility.
+          -->
+          <div class="form-group" id="addOnSlugGroup" style="display: none;">
+            <label for="addOnSlug" class="form-label">Add-On Slug</label>
+            <input
+              type="text"
+              id="addOnSlug"
+              class="form-input"
+              placeholder="e.g. firecracker-finale-addon"
+              maxlength="32"
+              autocomplete="off"
+            >
+            <small class="form-hint">Lowercase, hyphenated, 32 characters max. Use it as the Add-On's Etsy SKU so Metrics can match its sales.</small>
+          </div>
+
+          <!--
+            Where the add-on is sold. Same arrangement as the host pack link
+            above, kept out of `listing` for the same reason (sql/068).
+          -->
+          <div class="form-group" id="addOnLinkGroup" style="display: none;">
+            <label for="addOnLink" class="form-label">Add-On Link</label>
+            <div class="input-with-btn">
+              <input
+                type="text"
+                id="addOnLink"
+                class="form-input"
+                placeholder="https://www.etsy.com/listing/... — or notes"
+                maxlength="250"
+                autocomplete="off"
+              >
+              <button type="button" class="btn btn-secondary btn-open-link" id="openAddOnBtn"
+                      aria-label="Open the add-on link in a new tab">&#127758;</button>
             </div>
           </div>
         </div>

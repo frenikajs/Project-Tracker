@@ -155,6 +155,13 @@ if ($method === 'PUT') {
         // blank a value the day somebody did that.
         $hostPack     = !empty($body['hostPack']) ? 1 : 0;
         $hostPackLink = ($body['hostPackLink'] ?? null) ?: null;
+        // Add-On (sql/068): the mysteries' third pack, same shape as the two
+        // above. Its own guarded UPDATE below, written only when the caller
+        // sent `addOn`, so an older client, an import without it, or a
+        // database without sql/068 never blanks or breaks anything.
+        $addOnSent = array_key_exists('addOn', $body);
+        $addOn     = !empty($body['addOn']) ? 1 : 0;
+        $addOnLink = ($body['addOnLink'] ?? null) ?: null;
         $tagline    = ($body['tagline']     ?? null) ?: null;
         // `description` is a WRITE ALIAS for blurb (sql/024). The form used to
         // carry two free-text boxes — Projects.description ("Kanban card body",
@@ -195,6 +202,7 @@ if ($method === 'PUT') {
         $addonSlugsSent = array_key_exists('expansionSlug', $body) || array_key_exists('hostPackSlug', $body);
         $expansionSlug  = $expansion ? detailsAddonSlug($body, 'expansionSlug', 'Expansion Pack') : null;
         $hostPackSlug   = $hostPack  ? detailsAddonSlug($body, 'hostPackSlug',  'Host Pack')      : null;
+        $addOnSlug      = $addOn     ? detailsAddonSlug($body, 'addOnSlug',     'Add-On')         : null;
         $blog       = !empty($body['blog'])       ? 1 : 0;
         $email      = !empty($body['email'])      ? 1 : 0;
         $socialMedia = !empty($body['socialMedia']) ? 1 : 0;
@@ -266,6 +274,7 @@ if ($method === 'PUT') {
             if (trim((string)($was['listing'] ?? '')) !== '') $clearedForRoom[] = 'Etsy listing';
             if (!empty($was['expansion']) || trim((string)($was['expansionLink'] ?? '')) !== '') $clearedForRoom[] = 'Expansion pack';
             if (!empty($was['hostPack'])  || trim((string)($was['hostPackLink']  ?? '')) !== '') $clearedForRoom[] = 'Host pack';
+            if (!empty($was['addOn'])     || trim((string)($was['addOnLink']     ?? '')) !== '') $clearedForRoom[] = 'Add-on';
             $listing       = null;
             $expansion     = 0;
             $expansionLink = null;
@@ -273,6 +282,9 @@ if ($method === 'PUT') {
             $hostPackLink  = null;
             $expansionSlug = null;
             $hostPackSlug  = null;
+            $addOn         = 0;
+            $addOnLink     = null;
+            $addOnSlug     = null;
         }
 
         // ── One SKU slug, one product (sql/044) ─────────────────────────────
@@ -284,7 +296,22 @@ if ($method === 'PUT') {
         if ($expansionSlug !== null && $expansionSlug === $hostPackSlug) {
             detailsBadRequest('The Expansion Pack and Host Pack slugs must be different.');
         }
-        foreach (['Expansion Pack' => $expansionSlug, 'Host Pack' => $hostPackSlug] as $label => $addonSlug) {
+        if ($addOnSlug !== null && ($addOnSlug === $expansionSlug || $addOnSlug === $hostPackSlug)) {
+            detailsBadRequest('The Add-On slug must be different from the Expansion Pack and Host Pack slugs.');
+        }
+        // sql/068's addOnSlug joins the pack lookup once it exists. Without
+        // the columns, an Add-On that is actually set is refused by name
+        // before anything is written (a box that saves nothing is worse).
+        $packSlugCols = ['expansionSlug', 'hostPackSlug'];
+        if (schemaHasColumn($pdo, 'Details', 'addOnSlug')) {
+            $packSlugCols[] = 'addOnSlug';
+        } elseif ($addOnSent && ($addOn || $addOnLink !== null)) {
+            http_response_code(409);
+            echo json_encode(['error' => 'The Add-On can\'t be saved until sql/068_add_on.sql has run (Diagnostics > Database).']);
+            exit;
+        }
+        $packSlugWhere = '(' . implode(' OR ', array_map(fn($c) => "d.$c = ?", $packSlugCols)) . ')';
+        foreach (['Expansion Pack' => $expansionSlug, 'Host Pack' => $hostPackSlug, 'Add-On' => $addOnSlug] as $label => $addonSlug) {
             if ($addonSlug === null) continue;
             $holder = $pdo->prepare('SELECT projectName FROM Projects WHERE slug = ? LIMIT 1');
             $holder->execute([$addonSlug]);
@@ -296,9 +323,9 @@ if ($method === 'PUT') {
                     // save, and a clash between its two packs is checked above.
                     $holder = $pdo->prepare('SELECT p.projectName FROM Details d
                                                JOIN Projects p ON p.projectID = d.projectID
-                                              WHERE (d.expansionSlug = ? OR d.hostPackSlug = ?) AND d.projectID <> ?
+                                              WHERE ' . $packSlugWhere . ' AND d.projectID <> ?
                                               LIMIT 1');
-                    $holder->execute([$addonSlug, $addonSlug, $id]);
+                    $holder->execute([...array_fill(0, count($packSlugCols), $addonSlug), $id]);
                     $holderName = $holder->fetchColumn();
                     $what = 'a pack on';
                 } catch (PDOException $e) {
@@ -536,6 +563,24 @@ if ($method === 'PUT') {
                     ->execute([$expansionSlug, $hostPackSlug, $id]);
             } catch (PDOException $e) {
                 error_log('details: expansionSlug/hostPackSlug not saved (run sql/044): ' . $e->getMessage());
+            }
+        }
+
+        // ── Add-On (sql/068) ────────────────────────────────────────────────
+        // Its own guarded statement, like the pack slugs above. Validated and
+        // checked for clashes above; an off-Etsy type always clears it.
+        // The link and slug are written only when sent (or when there is no
+        // add-on any more), so an import carrying just `addOn` keeps both.
+        if ($addOnSent || $offEtsy) {
+            $addOnSet = ['addOn' => $addOn];
+            if ($offEtsy || array_key_exists('addOnLink', $body)) $addOnSet['addOnLink'] = $addOnLink;
+            if ($offEtsy || !$addOn || array_key_exists('addOnSlug', $body)) $addOnSet['addOnSlug'] = $addOnSlug;
+            $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($addOnSet)));
+            try {
+                $pdo->prepare("UPDATE Details SET $sets WHERE projectID = ?")
+                    ->execute([...array_values($addOnSet), $id]);
+            } catch (PDOException $e) {
+                error_log('details: addOn not saved (run sql/068): ' . $e->getMessage());
             }
         }
 
