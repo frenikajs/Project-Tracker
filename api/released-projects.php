@@ -144,6 +144,28 @@ try {
         error_log('released-projects: pack slugs not listed: ' . $e->getMessage());
     }
 
+    // ── Etsy follow-up messages (sql/067) ───────────────────────────────────
+    //
+    // Metrics' follow-ups page copies these for an order whose SKU is this
+    // project's slug. Always sent once the columns exist (null = blank, so
+    // Metrics uses its default and a message cleared here is cleared there).
+    // A database without sql/067 omits both keys, which Metrics reads as
+    // "unchanged". Its own try, like the pack slugs above.
+    if (schemaHasColumn($pdo, 'Details', 'followupMessage') && schemaHasColumn($pdo, 'Details', 'sevenDayMessage')) {
+        try {
+            $msgs = $pdo->query('SELECT projectID, followupMessage, sevenDayMessage FROM Details')
+                        ->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+            foreach ($projects as &$project) {
+                $m = $msgs[$project['projectID']] ?? null;
+                $project['followupMessage'] = $m['followupMessage'] ?? null;
+                $project['sevenDayMessage'] = $m['sevenDayMessage'] ?? null;
+            }
+            unset($project);
+        } catch (PDOException $e) {
+            error_log('released-projects: follow-up messages not listed: ' . $e->getMessage());
+        }
+    }
+
     // ── Brand and channel (sql/049) ─────────────────────────────────────────
     //
     // Additive: each project (and each room below) gains `brand` and

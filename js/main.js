@@ -1191,6 +1191,9 @@ async function importOne(item) {
       // bundle carries them, and a re-import can't wipe a Short Blurb, free
       // gift, shelf tick, season or notes set by hand on the form.
       ...pickPresent(details, ['shortBlurb', 'freeOn', 'mysteryShelf', 'season', 'notes']),
+      // The Etsy follow-up messages (sql/067) the skills write; Metrics'
+      // follow-ups page copies them for this product's orders.
+      ...pickPresent(details, ['followupMessage', 'sevenDayMessage']),
       // The registry's per-product fields (sql/049), guarded the same way. An
       // older skill's `holiday` is resolved to its season by api/details.php.
       ...pickPresent(details, ['hook', 'audience', 'spineOverride', 'evergreenCadence']),

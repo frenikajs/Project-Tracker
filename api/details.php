@@ -616,6 +616,28 @@ if ($method === 'PUT') {
             }
         }
 
+        // ── Etsy follow-up messages (sql/067) ───────────────────────────────
+        // Message 1 (thank-you) and Message 2 (7-day check-in) that Metrics'
+        // follow-ups page copies for this product's Etsy orders, matched by
+        // SKU = slug (api/released-projects.php sends them). Only the keys
+        // sent are touched, so an import without them never blanks them.
+        // '' clears one, and Metrics then uses its default for that message.
+        $followupCopy = [];
+        foreach (['followupMessage', 'sevenDayMessage'] as $col) {
+            if (!array_key_exists($col, $body)) continue;
+            $text = trim(str_replace(["\r\n", "\r"], "\n", (string)($body[$col] ?? '')));
+            $followupCopy[$col] = $text === '' ? null : mb_substr($text, 0, 5000);
+        }
+        if ($followupCopy) {
+            $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($followupCopy)));
+            try {
+                $pdo->prepare("UPDATE Details SET $sets WHERE projectID = ?")
+                    ->execute([...array_values($followupCopy), $id]);
+            } catch (PDOException $e) {
+                error_log('details: follow-up messages not saved (run sql/067): ' . $e->getMessage());
+            }
+        }
+
         // ── Puzzles: one shared landing page ────────────────────────────────
         //
         // An elimination puzzle has no page of its own — it is a card on the

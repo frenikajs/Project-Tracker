@@ -1190,6 +1190,9 @@ function populateDetails(detail) {
   renderDifficulties(detail.difficulty ?? '');
   renderSeasons(detail.season ?? '');
   document.getElementById('notes').value       = detail.notes ?? '';
+  // Etsy follow-up messages (sql/067), copied by Metrics' follow-ups page.
+  document.getElementById('followupMessage').value = detail.followupMessage ?? '';
+  document.getElementById('sevenDayMessage').value = detail.sevenDayMessage ?? '';
   // The registry's marketing inputs (sql/049).
   document.getElementById('hook').value             = detail.hook ?? '';
   document.getElementById('audience').value         = detail.audience ?? '';
@@ -2519,6 +2522,9 @@ async function handleSubmit(e) {
     season:      document.getElementById('season').value,
     // Own guarded UPDATE (sql/042); '' clears it. Line breaks are kept.
     notes:       document.getElementById('notes').value,
+    // Own guarded UPDATE (sql/067); '' clears one, and Metrics then uses its default.
+    followupMessage: document.getElementById('followupMessage').value,
+    sevenDayMessage: document.getElementById('sevenDayMessage').value,
     canva:       document.getElementById('canva').value.trim()      || null,
     dropbox:     document.getElementById('dropbox').value.trim()    || null,
     mockUps:     document.getElementById('mockUps').value.trim()    || null,

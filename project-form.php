@@ -1135,6 +1135,33 @@ require_once __DIR__ . '/config/reveal.php';
           </div>
         </div>
 
+        <!-- ── Etsy follow-up messages (sql/067) — copied by Metrics' follow-ups
+             page for this product's Etsy orders (SKU = slug). Blank = Metrics' default. ── -->
+        <div class="form-section">
+          <h3 class="form-section-title">Etsy Follow-up Messages</h3>
+          <small class="form-hint">Copied on Metrics' Follow-ups page for Etsy orders whose SKU is this project's slug. Leave one blank to use the default message. <code>[first name]</code> stays as typed; <code>{product}</code> becomes the product name.</small>
+          <div class="form-group">
+            <label for="followupMessage" class="form-label">Follow-up Message (thank-you)</label>
+            <textarea
+              id="followupMessage"
+              class="form-input form-textarea"
+              placeholder="Blank = the default thank-you message in Metrics"
+              maxlength="5000"
+              rows="8"
+            ></textarea>
+          </div>
+          <div class="form-group">
+            <label for="sevenDayMessage" class="form-label">Seven-Day Message (check-in + review ask)</label>
+            <textarea
+              id="sevenDayMessage"
+              class="form-input form-textarea"
+              placeholder="Blank = the default 7-day message in Metrics"
+              maxlength="5000"
+              rows="8"
+            ></textarea>
+          </div>
+        </div>
+
         <!-- ── Notes (sql/042) — free text that feeds nothing else ── -->
         <div class="form-section">
           <h3 class="form-section-title">Notes</h3>
