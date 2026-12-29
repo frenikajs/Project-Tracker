@@ -236,6 +236,39 @@ function normalizeEliminationType(?string $type): string
 }
 
 /**
+ * What a puzzle's clues ask of the solver: key => label (sql/081). The keys are
+ * shared with $PUZZLE_CLUE_TYPES in frenikadevon's landing-styles.php, like the
+ * elimination types above. '' = not stated.
+ */
+const CLUE_TYPES = [
+    'visual' => 'Visual',
+    'math'   => 'Mathematical',
+    'both'   => 'Both',
+];
+
+/** Coerce a submitted clue type to a known key, or '' for none. */
+function normalizeClueType(?string $type): string
+{
+    $type = strtolower(trim((string) $type));
+    return array_key_exists($type, CLUE_TYPES) ? $type : '';
+}
+
+/**
+ * The extra facts and short text a /puzzles card prints, from a Details row:
+ * what api/site-sync.php and api/puzzle-listing.php both send. A column this
+ * database doesn't have yet is left out, so the site keeps what it holds.
+ */
+function puzzleCardFacts(array $project): array
+{
+    $out = [];
+    if (array_key_exists('shortBlurb', $project))       $out['shortBlurb']       = trim((string) $project['shortBlurb']);
+    if (array_key_exists('eliminationCount', $project)) $out['eliminationCount'] = (int) $project['eliminationCount'];
+    if (array_key_exists('clueCount', $project))        $out['clueCount']        = (int) $project['clueCount'];
+    if (array_key_exists('clueType', $project))         $out['clueType']         = normalizeClueType($project['clueType']);
+    return $out;
+}
+
+/**
  * How hard this is to solve: key => [label, stars out of five].
  *
  * THE KEYS ARE SHARED WITH frenikadevon, like ELIMINATION_TYPES above — they

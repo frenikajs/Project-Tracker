@@ -109,7 +109,8 @@ Two core tables in a 1:1 relationship on `projectID`, plus auxiliary tables that
 | `roomNumber`, `betaStartDate`, `betaEndDate`, `earlyReleaseDate`, `earlyReleasePrice`, `accessLiveDate` | `sql/035` | Escape-room fields. `roomNumber` is UNIQUE and is the only link to Metrics' room revenue. |
 | `isSpecial` | `sql/036` | The exception flag (collaboration, freebie, not on Patreon). Waives the elimination puzzle's Patreon date; requires `specialPage` in return. |
 | `freeOn`, `mysteryShelf` | `sql/038` | `freeOn` = `puzzles`, `mystery` or NULL — the free gift for joining the list on that page (one project per page). `mysteryShelf` matters only for a Games-line project that is not a mystery type: it opts it onto `/mystery`, grouped by `theme` (mystery types are listed by every Save). Written by a separate guarded UPDATE. |
-| `shortBlurb` | `sql/039` | VARCHAR(75) — the only text on a hello Quick Card. Guarded UPDATE. |
+| `shortBlurb` | `sql/039` | VARCHAR(75) — the only text on a hello Quick Card, and the text on a /puzzles card. Guarded UPDATE. |
+| `eliminationCount`, `clueCount`, `clueType` | `sql/081` | The /puzzles card's facts: how many suspects or codes, how many clues, and `visual` / `math` / `both` (`CLUE_TYPES`). Shown with Elimination Type; blank = left off the card; not in the DoD. Guarded UPDATE. |
 | `season` | `sql/041` | A key from `SEASONS` in `config/seasons.php` (`anytime`, `valentines`, `halloween`, …); NULL = not set. Guarded UPDATE. |
 | `notes` | `sql/042` | TEXT (max 20,000 chars) — free-form notes; feeds nothing. Guarded UPDATE. |
 | `blogPostJson`, `blogPostId`, `blogPostAt`, `blogImageSha` | `sql/043` | **Unused since `sql/060`**, which copied them into `ProjectBlogPosts` (a project can now own several posts). Kept so nothing is lost. |
@@ -229,7 +230,7 @@ The Puzzles app (`puzzles.frenikadevon.com`) seen from the project form, matched
 
 An elimination puzzle has no landing page of its own — it is one card on a shared shelf. So for the puzzle types the Landing Page field is hidden and replaced by a shelf row. Full flow: [puzzle-shelf.md](puzzle-shelf.md).
 
-- **The card is matched to the project by slug**, and is built entirely from what the project already holds: name → title, slug → slug, `eliminationType` → badge, `difficulty` → stars, `listing` → the Etsy link, `blurb` → description, `releaseDate` → `publishDate`. A missing listing or blurb is refused **by name**, because each lives somewhere different on the form.
+- **The card is matched to the project by slug**, and is built entirely from what the project already holds: name → title, slug → slug, `eliminationType` → badge, `difficulty` → stars, `listing` → the Etsy link, `blurb` → description, `releaseDate` → `publishDate`, plus the Short Blurb and the `sql/081` facts (`puzzleCardFacts()`). A missing listing or blurb is refused **by name**, because each lives somewhere different on the form.
 - **`publishDate` holds the card back until launch day** — a scheduled card neither widens the shelf grid nor appears in its JSON-LD early. A missing or unparseable date publishes immediately, because every pre-existing card has none.
 - **Every Save publishes the card** (`api/site-sync.php`), with the project's `square` and `poster` image cuts, so a product image uploaded here is the card's thumbnail. The **+** itself sends no image; until one is uploaded a crossed-out image marker sits beside the link.
 - **Three shelves share the page:** the Puzzle Shelf (Elimination Puzzles), **Puzzle Books** (`#puzzle-books`, linked to the first store with a link) and the **Puzzle Desk** section (`#puzzle-desk`, Online and Combo Puzzles).
@@ -894,6 +895,7 @@ The registry's starting rows come from `lib/registry-seed.php` — insert-only a
 | `078_escape_room_and_book_children.sql` | Moves the Escape Room and Book rules, stores, to-dos and projects to Online Escape Room and Puzzle Book (data only, run by hand **before** uploading the code that goes with it). |
 | `079_scavenger_hunt_children.sql` | Scavenger Hunt becomes a parent: its defaults, to-do templates, planned rows, projects and ideas move to Printable Scavenger Hunt; Online Scavenger Hunt gets the product line, no stores yet (data only, run by hand). |
 | `080_launch_posts.sql` | `ProjectLaunchPosts`: captions and state of the three Instagram launch posts. |
+| `081_puzzle_facts.sql` | `Details.eliminationCount`, `clueCount`, `clueType` for the /puzzles card. |
 
 `migrate.sql` and `migrate.php` predate this numbered series and are one-time fixups, not part of the ongoing migration story. Apply the numbered files from Diagnostics > Database (or by hand, in order) alongside the deploy that needs them.
 

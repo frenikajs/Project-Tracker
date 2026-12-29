@@ -41,7 +41,8 @@ header('Content-Type: application/json');
 //                    Shopify sends /go/shopify/<slug> (mysteryStore()).
 //     releaseDate  ← Projects.releaseDate (the Etsy date, as the shelf uses);
 //                    a Shopify mystery's is its Shopify row's date, when set
-//     type, difficulty (puzzles only)
+//     type, difficulty (puzzles only), and puzzleCardFacts(): shortBlurb (the
+//                    card's text), eliminationCount, clueCount, clueType
 //     images       ← the `square` (hello tile) and `poster` (shelf, 4:5) cuts
 //                    from config/project-images.php, when uploaded
 
@@ -220,7 +221,7 @@ $payload = [
         // The hello featured tile's button: "Get the <productType> on <store>".
         'productType' => $type,
         'store'       => $isBook ? $bookStore['store'] : STORE_BUTTON_NAMES[$isDesk ? $deskStore : ($mStore ?: 'etsy')],
-    ],
+    ] + ($kind === 'puzzle' ? puzzleCardFacts($project) : []),
     'images' => (object) $images,
 ];
 

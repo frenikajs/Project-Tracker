@@ -543,6 +543,27 @@ if ($method === 'PUT') {
             }
         }
 
+        // ── Puzzle facts for the /puzzles card (sql/081) ─────────────────────
+        // Their own guarded statement, like shortBlurb above; only the keys
+        // sent are written, and a blank or zero count is "not stated".
+        $puzzleFacts = [];
+        foreach (['eliminationCount' => 4294967295, 'clueCount' => 65535] as $col => $max) {
+            if (!array_key_exists($col, $body)) continue;
+            $n = (int) str_replace(',', '', (string) ($body[$col] ?? ''));
+            $puzzleFacts[$col] = $n > 0 ? min($n, $max) : null;
+        }
+        if (array_key_exists('clueType', $body)) {
+            $puzzleFacts['clueType'] = normalizeClueType((string) ($body['clueType'] ?? '')) ?: null;
+        }
+        if ($puzzleFacts) {
+            $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($puzzleFacts)));
+            try {
+                $pdo->prepare("UPDATE Details SET $sets WHERE projectID = ?")->execute([...array_values($puzzleFacts), $id]);
+            } catch (PDOException $e) {
+                error_log('details: puzzle facts not saved (run sql/081): ' . $e->getMessage());
+            }
+        }
+
         // ── Season (sql/041) ────────────────────────────────────────────────
         // Its own guarded statement, like shortBlurb above, so an un-migrated
         // database still saves; only written when the caller sent it. Stored

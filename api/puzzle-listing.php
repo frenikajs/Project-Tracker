@@ -276,7 +276,7 @@ if ($publish !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $publish)) {
         'link'        => $link,
         'description' => $desc,
         'publishDate' => $publish,
-    ],
+    ] + puzzleCardFacts($project),
 ]);
 
 if ($remote === null || !is_array($remote)) {

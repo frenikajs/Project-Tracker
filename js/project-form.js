@@ -433,6 +433,10 @@ function applyProductType(rawType) {
   // exception — a saved badge keeps the field on screen whatever the type.
   const showElim = isEliminationPuzzleType(type) || isDeskType(type) || getEliminationType() !== '';
   document.getElementById('eliminationTypeGroup').style.display = showElim ? '' : 'none';
+  // The /puzzles card's facts (sql/081) go with it; a saved one keeps them shown.
+  const hasFacts = ['eliminationCount', 'clueCount', 'clueType'].some(id => document.getElementById(id).value !== '');
+  document.getElementById('puzzleFactsGroup').style.display = showElim || hasFacts ? '' : 'none';
+  updateEliminationCountLabel();
 
   // Puzzles don't get expansion packs, so the checkbox goes — unless it is
   // already ticked. A hidden checked box still submits as true and could never
@@ -1314,6 +1318,10 @@ function populateDetails(detail) {
   // above it: applyProductType() checks for an existing value to decide whether
   // to keep the field on screen for a non-puzzle type.
   renderEliminationTypes(detail.eliminationType ?? '');
+  // The /puzzles card's facts (sql/081); before renderProductTypes() too.
+  document.getElementById('eliminationCount').value = detail.eliminationCount ?? '';
+  document.getElementById('clueCount').value        = detail.clueCount ?? '';
+  document.getElementById('clueType').value         = detail.clueType ?? '';
   renderDifficulties(detail.difficulty ?? '');
   renderSeasons(detail.season ?? '');
   document.getElementById('notes').value       = detail.notes ?? '';
@@ -2753,6 +2761,10 @@ async function handleSubmit(e) {
     // '' is meaningful ("no badge"), so it is sent rather than nulled away —
     // the server normalizes an unknown value to the same thing.
     eliminationType: getEliminationType(),
+    // Own guarded UPDATE (sql/081); '' clears one.
+    eliminationCount: document.getElementById('eliminationCount').value,
+    clueCount:        document.getElementById('clueCount').value,
+    clueType:         document.getElementById('clueType').value,
     // Same rule: '' is a real answer ("no rating"), so it is sent rather than
     // nulled away. Unlike the two fields above it this is not puzzle-only, so it
     // goes out for every product type.
@@ -5595,6 +5607,12 @@ function getEliminationType() {
   return checked ? checked.value : '';
 }
 
+/** Name what the count counts: suspects, codes, or either while no type is chosen. */
+function updateEliminationCountLabel() {
+  const noun = { suspect: 'Suspects', code: 'Codes' }[getEliminationType()] || 'Suspects / Codes';
+  document.getElementById('eliminationCountLabel').textContent = `Number of ${noun}`;
+}
+
 // ── Difficulty ───────────────────────────────────────────────────────────────
 // How hard this is to solve. A dropdown rather than a segmented toggle like the
 // two above: five options with labels this long would wrap to three rows of
@@ -6784,7 +6802,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('shortBlurb').addEventListener('input', () => { updateShortBlurbCount(); renderQuickCard(); });
   // The card carries the elimination type as its badge, so switching it changes
   // what the + would post.
-  document.getElementById('eliminationTypeToggle').addEventListener('change', renderPuzzleShelf);
+  document.getElementById('eliminationTypeToggle').addEventListener('change', () => { updateEliminationCountLabel(); renderPuzzleShelf(); });
 
   document.getElementById('puzzleLinksBtn').addEventListener('click', openPuzzleLinksModal);
   document.getElementById('closePuzzleLinksModal').addEventListener('click', closePuzzleLinksModal);

@@ -81,7 +81,9 @@ Everything comes from what the project already holds. Nothing is typed twice.
 | `type` | `Details.eliminationType` — `suspect` / `code` / none |
 | `difficulty` | `Details.difficulty` — one of the five levels, or none |
 | `link` | `Details.listing` (the Etsy listing). A later Save changes it to the `/go/etsy/<slug>` pretty link |
-| `description` | `Details.blurb` |
+| `description` | `Details.blurb` (the card shows it only while there is no Short Blurb) |
+| `shortBlurb` | `Details.shortBlurb` — the card's text |
+| `eliminationCount`, `clueCount`, `clueType` | the same `Details` columns (`sql/081`) |
 | `publishDate` | `Projects.releaseDate` (the Etsy release date) |
 | `image` | *nothing — the next Save sends the product image* |
 
@@ -160,6 +162,17 @@ holds none to drift. A third kind means editing the migration's note, the config
 
 Empty is legal and means "no badge" — so it is **not** part of the Definition of Done. A puzzle with
 no stated kind still ships.
+
+---
+
+## Suspects or codes, clues, and clue type (2026-12-29)
+
+`Details.eliminationCount`, `clueCount` and `clueType` (`sql/081`) are the three fields under
+Elimination Type on the form. The card prints them as **Suspects: 9,990** (or **Codes:**, named after
+the elimination type), **Clues: 11** and **Clue Type: Visual**; a blank one is left off, and none is
+in the Definition of Done. The clue type keys (`visual` / `math` / `both`, `CLUE_TYPES` in
+`config/puzzle-vault.php`) must match `$PUZZLE_CLUE_TYPES` in frenikadevon's `landing-styles.php`.
+`puzzleCardFacts()` builds what every Save and the + send, with the Short Blurb.
 
 ---
 

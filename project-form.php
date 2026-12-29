@@ -386,6 +386,34 @@ require_once __DIR__ . '/config/reveal.php';
           </p>
         </div>
 
+        <!-- The facts printed on the /puzzles card (sql/081). Shown and hidden
+             with the Elimination Type above, by applyProductType(). -->
+        <div id="puzzleFactsGroup" style="display: none;">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="eliminationCount" class="form-label" id="eliminationCountLabel">Number of Suspects / Codes</label>
+              <input type="number" id="eliminationCount" class="form-input" min="0" step="1" placeholder="5000">
+            </div>
+            <div class="form-group">
+              <label for="clueCount" class="form-label">Number of Clues</label>
+              <input type="number" id="clueCount" class="form-input" min="0" max="65535" step="1" placeholder="10">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="clueType" class="form-label">Type of Clues</label>
+            <select id="clueType" class="form-input form-select">
+              <option value="">— None —</option>
+              <?php foreach (CLUE_TYPES as $clueKey => $clueLabel): ?>
+                <option value="<?= htmlspecialchars($clueKey) ?>"><?= htmlspecialchars($clueLabel) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <p class="form-hint">
+              Printed on the puzzle&rsquo;s card at <code>frenikadevon.com/puzzles</code>, with the Short
+              Blurb as its text. Anything left blank is left off the card.
+            </p>
+          </div>
+        </div>
+
         <!--
           DIFFICULTY — how hard this is to solve, on a five-level scale from
           Relaxing to Einstein-level.
@@ -437,15 +465,16 @@ require_once __DIR__ . '/config/reveal.php';
           ></textarea>
         </div>
 
-        <!-- One line for hello's phone-only Quick Cards (sql/039): the card is
-             the square product image plus this text and nothing else. -->
+        <!-- One line for hello's Quick Cards (sql/039): the card is the square
+             product image plus this text. Also the text on a puzzle's
+             /puzzles card (2026-12-29). -->
         <div class="form-group">
           <label for="shortBlurb" class="form-label">Short Blurb</label>
           <input
             type="text"
             id="shortBlurb"
             class="form-input"
-            placeholder="One line for the hello Quick Card (up to 75 characters)"
+            placeholder="One line for the Quick Card and puzzle card (up to 75 characters)"
             maxlength="75"
             autocomplete="off"
           >

@@ -1300,6 +1300,8 @@ async function importOne(item, landingJson = null) {
       // bundle carries them, and a re-import can't wipe a Short Blurb, free
       // gift, shelf tick, season or notes set by hand on the form.
       ...pickPresent(details, ['shortBlurb', 'freeOn', 'mysteryShelf', 'season', 'notes']),
+      // The /puzzles card's facts (sql/081).
+      ...pickPresent(details, ['eliminationCount', 'clueCount', 'clueType']),
       // The Etsy follow-up messages (sql/067) the skills write; Metrics'
       // follow-ups page copies them for this product's orders.
       ...pickPresent(details, ['followupMessage', 'sevenDayMessage', 'specialMessage', 'specialMessageDate']),
