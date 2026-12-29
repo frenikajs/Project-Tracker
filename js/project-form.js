@@ -953,7 +953,7 @@ async function init() {
       loadPriceHistory(id),
       loadProjectRevenue(id),
       loadProjectTodos(id),
-      loadActionItems(id),
+      loadNeedsYou(id),
       loadUtmLinks(id),
       loadProjectImage(id),
       ...loadPuzzleLookups(),
@@ -2501,105 +2501,12 @@ async function toggleTodo(todoID, completed) {
   }
 }
 
-// ── Action Items (sourced from the separate Priorities DB) ────────────────────
-// Distinct from the To-Dos checklist above: these are the project's INCOMPLETE
-// Priorities tasks (matched by category = project name). Title only, checkable;
-// checking one marks it complete in the Priorities app so it drops off the list.
-async function loadActionItems(id) {
-  const panel   = document.getElementById('actionItemsPanel');
-  const loading = document.getElementById('actionItemsLoading');
-  const content = document.getElementById('actionItemsContent');
-
-  panel.style.display   = 'flex';
-  loading.style.display = 'flex';
-  content.style.display = 'none';
-
-  try {
-    const res = await fetch(`/api/project-action-items.php?projectId=${id}`);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      // Settings missing on the server: say so, or the project just looks like
-      // it has no tasks. Any other failure still hides the panel.
-      if (data.notConfigured) {
-        renderActionItems([]);
-        const empty = document.getElementById('actionItemsEmpty');
-        empty.textContent = `Action items unavailable — ${data.error}`;
-        loading.style.display = 'none';
-        content.style.display = 'block';
-        return;
-      }
-      throw new Error('Failed to fetch');
-    }
-    const items = await res.json();
-
-    if (items.length === 0) {
-      panel.style.display = 'none';
-      return;
-    }
-
-    renderActionItems(items);
-    loading.style.display = 'none';
-    content.style.display = 'block';
-  } catch (err) {
-    console.error(err);
-    panel.style.display = 'none';
-  }
-}
-
-function renderActionItems(items) {
-  const list  = document.getElementById('actionItemsList');
-  const empty = document.getElementById('actionItemsEmpty');
-  list.innerHTML = '';
-
-  if (items.length === 0) {
-    empty.style.display = 'block';
-    return;
-  }
-  empty.style.display = 'none';
-  items.forEach(it => list.appendChild(buildActionItem(it)));
-}
-
-function buildActionItem(item) {
-  const label = document.createElement('label');
-  label.className = 'todo-item';
-
-  const cb = document.createElement('input');
-  cb.type      = 'checkbox';
-  cb.className = 'checkbox-input';
-  cb.addEventListener('change', () => toggleActionItem(item.itemID, cb.checked));
-
-  const span = document.createElement('span');
-  span.className = 'todo-item-text';
-  span.textContent = item.title;
-  // A shared campaign task (lib/campaigns.php): one task for every product in it.
-  if (item.campaign) {
-    const tag = document.createElement('span');
-    tag.className = 'action-item-campaign';
-    tag.textContent = `Shared: ${item.campaign}`;
-    tag.title = 'One task for every product in this campaign. Ticking it completes it for all of them.';
-    span.appendChild(document.createElement('br'));
-    span.appendChild(tag);
-  }
-
-  label.appendChild(cb);
-  label.appendChild(span);
-  return label;
-}
-
-async function toggleActionItem(itemID, completed) {
-  try {
-    const res = await fetch(`/api/project-action-items.php?projectId=${projectId}&itemId=${itemID}`, {
-      method:  'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ completed }),
-    });
-    if (!res.ok) throw new Error('Failed to update');
-    await loadActionItems(projectId);
-  } catch (err) {
-    console.error(err);
-    showToast('Failed to update action item.', 'error');
-    await loadActionItems(projectId);
-  }
+// ── Needs You ────────────────────────────────────────────────────────────────
+// Distinct from the To-Dos checklist above: the project's open Priorities tasks,
+// grouped by type (js/needs-you.js).
+function loadNeedsYou(id) {
+  document.getElementById('needsYouCard').style.display = '';
+  return NeedsYou.load(document.getElementById('needsYouList'), id);
 }
 
 // ── Marketing Prompts (sourced from the Content Generator app) ───────────────
@@ -6399,7 +6306,7 @@ async function submitLinkedImport() {
     // (a task's brand, a duration Priorities won't take).
     const notes = (result.campaignNotes || []).concat(result.warnings || []);
     notes.slice(0, 8).forEach((w, i) => setTimeout(() => showToast(w, 'info'), 3800 * (i + 1)));
-    if (linkedImportKind === 'tasks') await loadActionItems(projectId);
+    if (linkedImportKind === 'tasks') await loadNeedsYou(projectId);
     // The calendar's Pinterest entries also fill this project's Pinterest card.
     if (linkedImportKind === 'content' && items.some(i => String(i?.platform || '').toLowerCase() === 'pinterest')) {
       try {

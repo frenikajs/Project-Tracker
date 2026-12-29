@@ -2017,12 +2017,6 @@ h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-sectio
   line-height: 1.4;
 }
 
-/* A shared campaign task on the Action Items panel (lib/campaigns.php). */
-.action-item-campaign {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
 .todo-completed .todo-item-text {
   text-decoration: line-through;
   color: var(--text-muted);
@@ -4067,29 +4061,20 @@ input[type="month"]::-webkit-date-and-time-value {
 }
 .idea-delete[hidden] { display: none; }
 
-/* Needs You (needs-you.php): the running list of hand work */
-.needs-you { max-width: 900px; }
-.needs-intro { color: var(--text-secondary); margin: 0 0 14px; }
-.needs-group { font-family: var(--font-display); font-size: 1rem; font-weight: 600; margin: 22px 0 8px; cursor: pointer; }
-.needs-group .needs-overdue { margin-left: 10px; font-size: 0.85rem; }
+/* Needs You (js/needs-you.js): a project's hand work, on its summary and its form */
+.needs-note { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.875rem; }
+.needs-group { padding: 9px 0; font-family: var(--font-display); font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.needs-group .needs-overdue { margin-left: 8px; font-size: 0.8rem; }
+.needs-section { border-top: 1px solid var(--border); }
 .needs-overdue { color: var(--error); }
-.needs-task {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
-  margin-bottom: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.needs-task .checkbox-input { margin-top: 3px; flex: none; }
+.needs-task { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0 8px 4px; }
+.needs-task .checkbox-input { margin-top: 2px; flex: none; }
 .needs-body { flex: 1; min-width: 0; }
-.needs-body summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; list-style: none; }
+.needs-body summary { display: flex; flex-direction: column; gap: 2px; cursor: pointer; list-style: none; }
 .needs-body summary::-webkit-details-marker { display: none; }
-.needs-title { flex: 1 1 260px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.needs-title { font-size: 0.875rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.needs-due { font-size: 0.8rem; }
 .needs-due:not(.needs-overdue) { color: var(--text-secondary); }
-.needs-due { font-size: 0.85rem; white-space: nowrap; }
-.needs-desc { margin: 10px 0 4px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.needs-project { font-size: 0.85rem; }
-.needs-copy { margin: 6px 12px 0 0; }
+.needs-desc { margin: 8px 0 4px; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.needs-copy { margin: 6px 0; }
+.summary-needs { margin-bottom: 20px; }
