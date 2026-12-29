@@ -4,6 +4,7 @@ requireAuth();
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../lib/utm.php';   // fetchUtmLinks() / generateUtmLinks()
 require_once __DIR__ . '/../lib/outbound.php';   // outboundExec() — cap, cool-down
+require_once __DIR__ . '/../lib/landing-image.php';   // landingImageSync()
 
 header('Content-Type: application/json');
 
@@ -188,6 +189,10 @@ try {
 
     $pdo->commit();
 
+    // The page shows the project's own image from the start, when it has one.
+    // The page exists either way, so a failure here is only a warning.
+    $image = landingImageSync($projectId, $url, OUTBOUND_USER);
+
     echo json_encode([
         'ok'        => true,
         'url'       => $url,
@@ -196,6 +201,7 @@ try {
         'existed'   => $alreadyThere,
         'generated' => $generated,
         'links'     => fetchUtmLinks($pdo, $projectId),
+        'image'     => $image,   // {ok, image, error?} — lib/landing-image.php
     ]);
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

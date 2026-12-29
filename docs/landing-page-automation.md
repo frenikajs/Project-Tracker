@@ -77,6 +77,23 @@ Each link has its own **Copy** button. Copy the one for the channel you're posti
 **Regenerate** rebuilds every link from the current landing-page URL — use it if the URL changes,
 or after giving another platform a UTM source in the registry. It updates in place; it never duplicates.
 
+### The picture on the page
+
+A project's landing page always shows the project's **product image** (2026-12-29):
+
+- The `square` cut is drawn in the hero; the `share` cut (1200 x 630) is the link preview.
+- It wins over the JSON's `heroArt` / `heroImage`, so landing-admin edits and re-imports can't
+  bring an older picture back. With no project image, the page uses the JSON's own artwork.
+- It is sent when the page is created, when an image (or one crop) is uploaded, when the image is
+  removed (the page goes back to its own artwork), and on every Save. A Save sends only two sha1s;
+  the pictures follow when frenikadevon answers `needed`. So a page made earlier is corrected by
+  the project's next Save.
+- The page is found from the **Landing Page address**, so a changed project slug doesn't lose it.
+- Here: `lib/landing-image.php`, `api/landing-image.php`. There: `landing-api.php`
+  (`projectImages`), files `images/project-<slug>-hero.jpg` and `-share.jpg`,
+  `project_landing_image()` in `landing-styles.php`.
+- **Upload frenikadevon's files with this app's.** Until then a Save says the copy there is older.
+
 ### The channels
 
 The registry's active platforms with a **UTM source** (Registry > Platforms & Accounts; `utmChannels()` in

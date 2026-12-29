@@ -3008,7 +3008,7 @@ async function handleSubmit(e) {
     // release dates are honoured there at render time. Awaited so it finishes
     // before the redirect; never throws, so it can't turn a good save into an error.
     const synced = (await syncToSites(syncId)) | (await syncBlog(syncId)) | (await syncQuickCard(syncId))
-                 | (await syncReveal(revealPlan));
+                 | (await syncLandingImage(syncId)) | (await syncReveal(revealPlan));
     // Instagram launch posts already scheduled follow a moved date. A date the
     // project save moved was handled there; this catches the rest (a store's own
     // date, the season). Said in the LAST toast, because each one replaces the
@@ -3874,7 +3874,12 @@ async function submitLandingPage() {
     renderDodChecklist();
 
     closeLandingModal();
-    showToast(`Landing page created at ${data.url} — ${data.generated} campaign links ready.`, 'success');
+    if (data.image && !data.image.ok) {
+      showToast(`Landing page created at ${data.url}, but the project’s image was not sent: ${data.image.error}. Save the project to retry.`, 'error');
+    } else {
+      const picture = ['updated', 'same'].includes(data.image?.image) ? ' It shows this project’s image.' : '';
+      showToast(`Landing page created at ${data.url} — ${data.generated} campaign links ready.${picture}`, 'success');
+    }
   } catch (err) {
     console.error(err);
     setLandingMsg(err.message, 'is-error');
@@ -5092,6 +5097,34 @@ async function syncBlog(id) {
   }
 }
 
+// ── The landing page's picture (every Save, image upload and removal) ────────
+// A project's own landing page on frenikadevon.com always shows the project's
+// image (api/landing-image.php → lib/landing-image.php). Silent when the page
+// already has it or there is no such page; returns true when it showed a toast.
+// Never throws.
+async function syncLandingImage(id) {
+  if (!id) return false;
+  try {
+    const res  = await fetch('/api/landing-image.php', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ projectId: id }),
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    if (!data.ok) {
+      showToast(`The landing page’s picture was not updated: ${data.error || 'unknown error'}. Save the project to retry.`, 'error');
+      return true;
+    }
+    if (data.image === 'updated') { showToast('The landing page now shows this project’s image.', 'success'); return true; }
+    if (data.image === 'removed') { showToast('Image taken off the landing page too.', 'success'); return true; }
+    return false;
+  } catch (err) {
+    console.error('Landing page image sync failed', err);
+    showToast('Could not reach the server to update the landing page’s picture. Save the project to retry.', 'error');
+    return true;
+  }
+}
+
 // ── Product image ────────────────────────────────────────────────────────────
 // One image per project, uploaded once and stored already cut to every size the
 // public sites draw (config/project-images.php). The grid shows each cut with
@@ -5237,6 +5270,7 @@ async function uploadProjectImage(file, variant = '') {
     showToast(variant ? 'That crop was replaced.' : 'Image saved and cut to every size.', 'success');
     syncToSites(projectId);   // the new image reaches the websites straight away
     syncBlog(projectId);      // …and the project's blog post, as its featured image
+    syncLandingImage(projectId);    // …and its landing page, replacing the picture there
     saveImagesToDropbox(variant);   // …and Dropbox, in the project folder's Images
   } catch (err) {
     console.error(err);
@@ -5421,6 +5455,7 @@ async function deleteProjectImage() {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Could not remove the image');
     projectImage = data;
     showToast('Image removed.', 'success');
+    syncLandingImage(projectId);   // the landing page goes back to its own picture
   } catch (err) {
     showToast(err.message, 'error');
   }
