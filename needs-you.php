@@ -26,9 +26,15 @@ requireAuthRedirect();
   </header>
 
   <main class="main-content needs-you">
-    <p class="needs-intro">Everything the apps can't do for you, soonest first. These are your Priorities tasks: checking one off here checks it off there.</p>
+    <p class="needs-intro">Everything the apps can't do for you, grouped by type, soonest first. These are your Priorities tasks: checking one off here checks it off there.</p>
     <div class="idea-filters">
-      <select class="form-input" id="kindFilter" aria-label="Filter by kind"><option value="">Everything</option></select>
+      <select class="form-input" id="kindFilter" aria-label="Filter by type"><option value="">All types</option></select>
+      <select class="form-input" id="whenFilter" aria-label="Filter by date">
+        <option value="">Any date</option>
+        <option value="0">Due today or overdue</option>
+        <option value="7">Next 7 days</option>
+        <option value="30">Next 30 days</option>
+      </select>
       <select class="form-input" id="productFilter" aria-label="Filter by product"><option value="">All products</option></select>
     </div>
     <div class="loading-state" id="needsLoading"><div class="spinner"></div><p>Loading tasks...</p></div>

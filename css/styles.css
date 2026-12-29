@@ -4070,7 +4070,8 @@ input[type="month"]::-webkit-date-and-time-value {
 /* Needs You (needs-you.php): the running list of hand work */
 .needs-you { max-width: 900px; }
 .needs-intro { color: var(--text-secondary); margin: 0 0 14px; }
-.needs-group { font-family: var(--font-display); font-size: 1rem; margin: 22px 0 8px; }
+.needs-group { font-family: var(--font-display); font-size: 1rem; font-weight: 600; margin: 22px 0 8px; cursor: pointer; }
+.needs-group .needs-overdue { margin-left: 10px; font-size: 0.85rem; }
 .needs-overdue { color: var(--error); }
 .needs-task {
   display: flex;
@@ -4087,16 +4088,8 @@ input[type="month"]::-webkit-date-and-time-value {
 .needs-body summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; list-style: none; }
 .needs-body summary::-webkit-details-marker { display: none; }
 .needs-title { flex: 1 1 260px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.needs-kind {
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--primary-light);
-  color: var(--primary-hover);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.needs-kind-comment, .needs-kind-page { background: var(--pink-soft); color: #a51d70; }
-.needs-due { color: var(--text-secondary); font-size: 0.85rem; white-space: nowrap; }
+.needs-due:not(.needs-overdue) { color: var(--text-secondary); }
+.needs-due { font-size: 0.85rem; white-space: nowrap; }
 .needs-desc { margin: 10px 0 4px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .needs-project { font-size: 0.85rem; }
 .needs-copy { margin: 6px 12px 0 0; }

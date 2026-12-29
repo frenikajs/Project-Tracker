@@ -21,13 +21,8 @@ function showToast(message, type = 'success') {
 
 const day = (iso, opts) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', opts);
 
-function groupOf(due) {
-  if (!due) return 'No date';
-  if (due < today) return 'Overdue';
-  if (due === today) return 'Today';
-  const days = Math.round((new Date(`${due}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000);
-  return days <= 7 ? 'Next 7 days' : day(due, { month: 'long', year: 'numeric' });
-}
+// Days until a task is due: negative when it is late, Infinity without a date.
+const daysLeft = due => due ? Math.round((new Date(`${due}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000) : Infinity;
 
 // The description as text, with its web addresses clickable.
 function describe(text) {
@@ -54,8 +49,12 @@ function card(task) {
   cb.addEventListener('change', () => complete(task, cb));
   const body = el('details', 'needs-body');
   const head = el('summary');
-  head.append(el('span', `needs-kind needs-kind-${task.kind}`, task.label), el('span', 'needs-title', task.title));
-  if (task.dueDate) head.append(el('span', 'needs-due', day(task.dueDate, { weekday: 'short', month: 'short', day: 'numeric' })));
+  head.append(el('span', 'needs-title', task.title));
+  if (task.dueDate) {
+    const year = task.dueDate.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' };
+    head.append(el('span', `needs-due${daysLeft(task.dueDate) < 0 ? ' needs-overdue' : ''}`,
+      day(task.dueDate, { weekday: 'short', month: 'short', day: 'numeric', ...year })));
+  }
   body.append(head);
   if (task.description) body.append(describe(task.description));
   const comment = String(task.description || '').split('First comment to paste:\n')[1];
@@ -77,27 +76,34 @@ function card(task) {
   return row;
 }
 
+const folded = new Map();   // kind => whether the person folded it, kept while tasks are checked off
+
 function render() {
   const kind = $('kindFilter').value;
   const product = $('productFilter').value;
-  const shown = tasks.filter(t => (!kind || t.kind === kind) && (!product || t.category === product));
+  const when = $('whenFilter').value;
+  const shown = tasks.filter(t => (!kind || t.kind === kind) && (!product || t.category === product)
+    && (when === '' || daysLeft(t.dueDate) <= Number(when)));
   const list = $('needsList');
   list.replaceChildren();
   if (!shown.length) list.append(el('p', 'todos-empty', tasks.length ? 'Nothing matches these filters.' : 'Nothing needs you right now.'));
-  let group = null;
-  shown.forEach(t => {
-    const name = groupOf(t.dueDate);
-    if (name !== group) {
-      group = name;
-      const count = shown.filter(x => groupOf(x.dueDate) === name).length;
-      list.append(el('h2', `needs-group${name === 'Overdue' ? ' needs-overdue' : ''}`, `${name} (${count})`));
-    }
-    list.append(card(t));
+  // The server sends the tasks in group order, soonest first within each.
+  [...new Set(shown.map(t => t.kind))].forEach(k => {
+    const group = shown.filter(t => t.kind === k);
+    const late = group.filter(t => daysLeft(t.dueDate) < 0).length;
+    const box = el('details', 'needs-section');
+    // Open to start with: what is due within a week, or anything filtered for.
+    box.open = folded.has(k) ? !folded.get(k) : Boolean(kind || product || when) || daysLeft(group[0].dueDate) <= 7;
+    const head = el('summary', 'needs-group', `${group[0].label} (${group.length})`);
+    head.addEventListener('click', () => folded.set(k, box.open));
+    if (late) head.append(el('span', 'needs-overdue', `${late} overdue`));
+    box.append(head, ...group.map(card));
+    list.append(box);
   });
 }
 
 function fillFilter(select, pairs) {
-  [...new Map(pairs)].sort((a, b) => a[1].localeCompare(b[1])).forEach(([value, label]) => select.append(new Option(label, value)));
+  [...new Map(pairs)].forEach(([value, label]) => select.append(new Option(label, value)));
 }
 
 async function complete(task, cb) {
@@ -122,6 +128,7 @@ async function complete(task, cb) {
 document.addEventListener('DOMContentLoaded', async () => {
   $('kindFilter').addEventListener('change', render);
   $('productFilter').addEventListener('change', render);
+  $('whenFilter').addEventListener('change', render);
   $('logoutBtn').addEventListener('click', async () => {
     await fetch('/api/auth.php?action=logout', { method: 'POST' });
     window.location.href = '/login.html';
@@ -132,7 +139,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     ({ tasks, today } = data);
     fillFilter($('kindFilter'), tasks.map(t => [t.kind, t.label]));
-    fillFilter($('productFilter'), tasks.filter(t => t.category).map(t => [t.category, t.category]));
+    fillFilter($('productFilter'), tasks.filter(t => t.category).map(t => [t.category, t.category])
+      .sort((a, b) => a[1].localeCompare(b[1])));
     render();
   } catch (err) {
     $('needsError').textContent = err.message;

@@ -2,9 +2,8 @@
 /**
  * The hand work behind the automation, read from and written to Priorities.
  *
- *  - needsYouTasks(): the running list on needs-you.php. Every open task that a
- *    person has to do or check, across all products, found by how its title
- *    starts (NEEDS_YOU_KINDS), so tasks already in Priorities are on it too.
+ *  - needsYouTasks(): every open by-hand task of every product, for the Needs You
+ *    page, grouped by NEEDS_YOU_KINDS from how its title reads.
  *  - completePostedTasks(): the Content Generator says a post went out
  *    (api/post-published.php) and the task about that post is checked off.
  *  - completePublishedBlogs(): the same for blog posts, asked of the blog.
@@ -14,17 +13,32 @@ require_once __DIR__ . '/linked-db.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/blog-link.php';
 
-/** kind => [label, SQL LIKE patterns for the task's title]. First match wins. */
+/**
+ * kind => [label, regex on the task's title, without its product's name]. First match
+ * wins. Any other product task is 'other'.
+ */
 const NEEDS_YOU_KINDS = [
-    'comment' => ['First comment', ['Add the first comment%']],
-    'page'    => ['Landing page', ['Verify the landing page%']],
-    'read'    => ['Read posts', ['Read the scheduled posts%', 'Review and approve%']],
-    'import'  => ['Import', ['Import Project Data%']],
-    'listing' => ['Listing', ['Publish the Etsy listing%', 'Publish the Shopify product%']],
-    'blog'    => ['Blog', ['Blog % goes live%', 'Publish the blog post%', 'Publish the evergreen blog%', 'Publish Blog%']],
-    'patreon' => ['Patreon', ['Patreon:%', 'Publish the Patreon%', 'Schedule the % Patreon posts%']],
-    'image'   => ['Instagram', ['Make the Instagram%']],
+    'comment'  => ['First comments', '^Add the first comment'],
+    'page'     => ['Landing pages', 'landing page'],
+    'read'     => ['Posts to read', '^(Read the scheduled posts|Review and approve)'],
+    'email'    => ['Emails', '^Email:|^Send .*\bemail\b|^Email the|\bemails and links\b'],
+    'patreon'  => ['Patreon posts', '^Patreon:|Patreon posts?\b|^Publish the Patreon|^Post .*\bon Patreon\b'],
+    'blog'     => ['Blog posts', '^Blog\b|\bblog post\b|^Publish (the )?.*\bblog\b'],
+    'after'    => ['After launch', '^Retro\b|^Archive\b|look-?back|review requests?|honest reviews|cross-?sell|\b(tag|SEO|keyword)\b.*refresh|^Refresh |follow-?up|^Share real|^Re-?share|^Point other|^Watch the first|^Check Metrics|Desk numbers|Licenses tab'],
+    'promo'    => ['Ads and promotions', '^Other marketing|\bads\b|outreach|^(Run|End) the\b|^End .*promotion|^Share it with|promotion\b|\bpush\b.*(for|before|:)|last-?call before'],
+    'image'    => ['Instagram images', '^Make the (Instagram|Reel)|^Pick the cover'],
+    'media'    => ['Other images and filming', '^Make the|^Filming|^Recording|cover art|card art|product image|social templates|launch art'],
+    'pins'     => ['Pinterest', '\bpins?\b|Pinterest'],
+    'social'   => ['Social posts to schedule', '^(IG|Instagram|TikTok)\b.*:|^Schedule this week|social (media )?(content|posts)|^Schedule the launch campaign|unlock posts|(carousel|post|story|reel)\b.* is scheduled'],
+    'ready'    => ['Checks and testing', '^(Finalize|Final check|Fix|Play|Playtest|Invite|Import)|^Confirm (?!.*\bcodes?\b)|^Test (families|both ways)|privacy rules|finalized|complete:|dry run|\bbeta\b'],
+    'desk'     => ['Puzzle Desk and codes', '\bDesk\b|\bcodes?\b'],
+    'shop'     => ['Shop and listings', 'listing|Shopify|Etsy|Amazon|KDP|Stripe|\bprices?\b|\bsale\b|^Access Live|^Go live|test purchase|store launch'],
+    'other'    => ['Other tasks', '.'],
 ];
+
+/** Openings that put a task on the list even when it belongs to no product in the tracker. */
+const NEEDS_YOU_ANYWHERE = '^(Add the first comment|Verify the landing page|Read the scheduled posts|Review and approve|Import Project Data'
+    . '|Publish the (Etsy listing|Shopify product)|Patreon:|Schedule the .*Patreon posts|Make the Instagram|Blog .*goes live)';
 
 /**
  * What a task's description says when a published post finishes it. The skills
@@ -36,35 +50,60 @@ const POSTED_MARKER = 'Checks itself off when posted: ';
 /** Launch posts have no marker: their tasks are known by title. */
 const POSTED_LAUNCH_TITLES = ['coming_soon' => 'Coming Soon', 'available_now' => 'Available Now', 'last_call' => 'Last Call'];
 
-/** Every open hand task, soonest first (undated last): [{itemID, title, description, dueDate, category, brand, kind, label}]. */
-function needsYouTasks(): array {
-    $like = [];
-    foreach (NEEDS_YOU_KINDS as [, $patterns]) array_push($like, ...$patterns);
-    // Some tasks carry a pin in front of their title.
-    $title = "TRIM(LEADING '📌 ' FROM p.item)";
-    $s = linkedDb('priorities')->prepare(
-        "SELECT p.priorityID AS itemID, p.item AS title, p.description, p.dueDate, p.project AS brand, c.category
-           FROM Priorities p LEFT JOIN Categories c ON c.categoryID = p.categoryID
-          WHERE p.isCompleted = FALSE AND (" . implode(' OR ', array_fill(0, count($like), "$title LIKE ?")) . ')
-          ORDER BY p.dueDate IS NULL, p.dueDate, p.priority, p.priorityID');
-    $s->execute($like);
-    $rows = $s->fetchAll();
-    foreach ($rows as &$r) {
-        $r['itemID'] = (int)$r['itemID'];
-        $r['kind'] = needsYouKind((string)$r['title']);
-        $r['label'] = NEEDS_YOU_KINDS[$r['kind']][0] ?? 'Task';
-    }
-    return $rows;
-}
-
-function needsYouKind(string $title): string {
-    $title = preg_replace('/^📌\s*/u', '', $title);
-    foreach (NEEDS_YOU_KINDS as $kind => [, $patterns]) {
-        foreach ($patterns as $p) {
-            if (preg_match('/^' . str_replace('%', '.*', preg_quote($p, '/')) . '$/isu', $title)) return $kind;
+/**
+ * Every open task a person has to do: all the tasks of the tracker's products and
+ * campaigns, plus the NEEDS_YOU_ANYWHERE ones. By kind, then soonest first (undated
+ * last): [{itemID, title, description, dueDate, category, brand, projectID, kind, label}].
+ *
+ * A blog post the blog has scheduled finishes its own task, so that task is left out
+ * until the day after it was due: still open then, the post did not go out.
+ */
+function needsYouTasks(PDO $pdo): array {
+    // Matched here, not in SQL: the two databases' collations differ.
+    $products = [];
+    foreach ($pdo->query('SELECT projectID, projectName FROM Projects') as $p) $products[needsYouPlain((string)$p['projectName'])] = (int)$p['projectID'];
+    $campaign = schemaHasTable($pdo, 'CampaignTasks')
+        ? array_flip($pdo->query('SELECT priorityID FROM CampaignTasks WHERE priorityID IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN)) : [];
+    $scheduled = [];
+    if (blogPostsMigrated($pdo)) {
+        foreach ($pdo->query("SELECT projectID, DATE(blogPostAt) AS day FROM ProjectBlogPosts
+                               WHERE blogPostId IS NOT NULL AND blogPostAt IS NOT NULL AND COALESCE(blogStatus, 'scheduled') IN ('scheduled', 'published')") as $b) {
+            $scheduled[$b['projectID'] . ' ' . $b['day']] = true;
         }
     }
-    return '';
+
+    $rows = linkedDb('priorities')->query(
+        'SELECT p.priorityID AS itemID, p.item AS title, p.description, p.dueDate, p.project AS brand, c.category
+           FROM Priorities p LEFT JOIN Categories c ON c.categoryID = p.categoryID
+          WHERE p.isCompleted = FALSE
+          ORDER BY p.dueDate IS NULL, p.dueDate, p.priority, p.priorityID')->fetchAll();
+    $today = date('Y-m-d');
+    // Shown in the order of NEEDS_YOU_KINDS, with the work that follows a launch at the end.
+    $last = ['promo', 'after', 'other'];
+    $byKind = array_fill_keys([...array_diff(array_keys(NEEDS_YOU_KINDS), $last), ...$last], []);
+    foreach ($rows as $r) {
+        $title = trim((string)preg_replace('/^📌\s*/u', '', (string)$r['title']));
+        $r['itemID'] = (int)$r['itemID'];
+        $r['title'] = $title;
+        $r['projectID'] = $products[needsYouPlain((string)$r['category'])] ?? null;
+        if ($r['projectID'] === null && !isset($campaign[$r['itemID']]) && !preg_match('/' . NEEDS_YOU_ANYWHERE . '/iu', $title)) continue;
+        $due = substr((string)$r['dueDate'], 0, 10);
+        $r['dueDate'] = $due ?: null;
+        if ($due >= $today && isset($scheduled[$r['projectID'] . ' ' . $due]) && preg_match('/Blog .*goes live/iu', $title)) continue;
+        $r['kind'] = needsYouKind($title, (string)$r['category']);
+        $r['label'] = NEEDS_YOU_KINDS[$r['kind']][0];
+        $byKind[$r['kind']][] = $r;
+    }
+    return array_merge(...array_values($byKind));
+}
+
+/** The product's name is left out first: "The Sunset Cinema Code" is not about a code. */
+function needsYouKind(string $title, string $product = ''): string {
+    if ($product !== '') $title = trim(str_ireplace($product, '', $title));
+    foreach (NEEDS_YOU_KINDS as $kind => [, $pattern]) {
+        if (preg_match('~' . $pattern . '~iu', $title)) return $kind;
+    }
+    return 'other';
 }
 
 /** Check one task off (or put it back). */

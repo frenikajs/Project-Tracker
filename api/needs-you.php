@@ -11,11 +11,7 @@ header('Content-Type: application/json');
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         try { completePublishedBlogs($pdo); } catch (Throwable $e) { error_log('needs-you blogs: ' . $e->getMessage()); }
-        $tasks = needsYouTasks();
-        // Open the task's project from the list.
-        $ids = $pdo->query('SELECT projectName, projectID FROM Projects')->fetchAll(PDO::FETCH_KEY_PAIR);
-        foreach ($tasks as &$t) $t['projectID'] = isset($ids[$t['category'] ?? '']) ? (int)$ids[$t['category']] : null;
-        unset($t);
+        $tasks = needsYouTasks($pdo);
         echo json_encode(['today' => date('Y-m-d'), 'tasks' => $tasks], JSON_INVALID_UTF8_SUBSTITUTE);
     } elseif ($_SERVER['REQUEST_METHOD'] === 'PUT') {
         $done = !empty((json_decode((string)file_get_contents('php://input'), true) ?? [])['completed']);
