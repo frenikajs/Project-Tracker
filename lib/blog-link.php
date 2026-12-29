@@ -17,14 +17,15 @@
  *   IMPORT  js/main.js -> api/blog-sync.php stores each post on ProjectBlogPosts
  *           (sql/060) and creates it, SCHEDULED for 9:00 on its Important Date.
  *           A bundle's older single `blogPost` is the `tips` post.
- *   SAVE    every form Save and image upload calls api/blog-sync.php again:
- *           a create that failed is retried, a moved date is sent, a new
- *           product image is sent (to every post).
+ *   SAVE    every form Save calls api/blog-sync.php again: a create that
+ *           failed is retried, a moved date is sent, and a post with no
+ *           image yet gets its first one.
  *   SLIP    rescheduleProjectPlan() (lib/project-write.php) moves the dates and
  *           then calls this, so a release date changed from the form or the MCP
  *           connector moves the posts. The blog only moves a post still scheduled.
  *   IMAGE   the `blog` size of the product image (1600x1000) is every post's
- *           featured image.
+ *           featured image. A new image replaces it only when Update Image is
+ *           pressed on the form ($newImage).
  *   LINKS   {puzzle_preview_link} / {etsy_link} in a post's content are filled
  *           in when it is created (lib/copy-links.php): the vault preview page
  *           and the /go/etsy/<slug> pretty link.
@@ -202,7 +203,9 @@ function blogPostsImport(PDO $pdo, int $projectId, array $posts): array {
 
 /**
  * Bring every one of the project's blog posts up to date. $posts, when given,
- * are newly imported posts (blogPostsImport() shape), stored first.
+ * are newly imported posts (blogPostsImport() shape), stored first. $newImage is
+ * the Update Image button: replace a featured image that has changed. Without it
+ * only a post that has never had one gets the image.
  *
  * Returns ['ok' => bool, 'skipped' => ?string, 'created' => int, 'existing' => int,
  *          'moved' => int, 'image' => int, 'post' => ?array (the last summary),
@@ -210,7 +213,7 @@ function blogPostsImport(PDO $pdo, int $projectId, array $posts): array {
  *          'warnings' => [...], 'error' => ?string]
  * `ok` is false when any post failed; `error` then names them.
  */
-function blogSyncProject(PDO $pdo, int $projectId, ?array $posts = null): array {
+function blogSyncProject(PDO $pdo, int $projectId, ?array $posts = null, bool $newImage = false): array {
     $out = ['ok' => true, 'skipped' => null, 'created' => 0, 'existing' => 0, 'moved' => 0,
             'image' => 0, 'post' => null, 'posts' => [], 'warnings' => [], 'error' => null];
     $fail = function (string $why) use (&$out) { $out['ok'] = false; $out['error'] = $why; return $out; };
@@ -287,7 +290,7 @@ function blogSyncProject(PDO $pdo, int $projectId, ?array $posts = null): array 
                 $payload = ['action' => 'update', 'project_slug' => $slug, 'post_id' => $postId];
                 $sentAt  = $row['blogPostAt'] ? substr((string) $row['blogPostAt'], 0, 16) : null;
                 if ($when !== null && $when !== $sentAt) $payload['publish_at'] = $when;
-                if ($imageSha && $imageSha !== ($row['blogImageSha'] ?? null)) {
+                if ($imageSha && ($newImage ? $imageSha !== ($row['blogImageSha'] ?? null) : empty($row['blogImageSha']))) {
                     $payload['image'] = ['data' => base64_encode((string) file_get_contents($imagePath))];
                 }
                 if (isset($payload['publish_at']) || isset($payload['image'])) {

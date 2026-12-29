@@ -161,7 +161,10 @@ if ($method !== 'POST') {
 //                                card's blurb + link ONLY if it is already on
 //                                the cards; never adds one, never re-sends the
 //                                image (the site keeps the one it has)
-$refresh = !empty($input['refresh']);
+//   {projectId, refresh: true, image: true}   Update Image: the same, with it
+$refresh   = !empty($input['refresh']);
+$withImage = !$refresh || !empty($input['image']);
+$mode      = $withImage ? OUTBOUND_USER : OUTBOUND_BACKGROUND;   // a button always tries
 
 /** Answer a Save-time refresh that had nothing to do. Not an error: the save itself succeeded. */
 function quickCardsSkip(string $reason): void {
@@ -170,7 +173,7 @@ function quickCardsSkip(string $reason): void {
 }
 
 if ($refresh) {
-    [$remote, $status, $error] = quickCardsCall('GET', $api . '?slug=' . rawurlencode($slug), null, OUTBOUND_BACKGROUND);
+    [$remote, $status, $error] = quickCardsCall('GET', $api . '?slug=' . rawurlencode($slug), null, $mode);
     if (!is_array($remote) || empty($remote['ok'])) {
         http_response_code(502);
         echo json_encode(['error' => quickCardsRemoteError($remote, $status, $error)]);
@@ -257,13 +260,13 @@ $payload = [
     'channel'     => $specialUrl !== '' ? 'special' : $channel,
     'releaseDate' => (string) $releaseDate,
 ];
-if (!$refresh) {
+if ($withImage) {
     $imagePath = projectImagePath($projectId, 'square');
-    if (!is_file($imagePath)) quickCardsNeeds(false, 'Upload this project’s Product Image first — the Quick Card uses its square size.');
+    if (!is_file($imagePath)) quickCardsNeeds($refresh, 'Upload this project’s Product Image first — the Quick Card uses its square size.');
     $payload['image'] = ['data' => base64_encode((string) file_get_contents($imagePath))];
 }
 
-[$remote, $status, $error] = quickCardsCall('POST', $api, $payload, $refresh ? OUTBOUND_BACKGROUND : OUTBOUND_USER);
+[$remote, $status, $error] = quickCardsCall('POST', $api, $payload, $mode);
 if (!is_array($remote) || empty($remote['ok'])) {
     http_response_code(is_array($remote) && $status >= 400 && $status < 600 ? $status : 502);
     echo json_encode(['error' => quickCardsRemoteError($remote, $status, $error)]);

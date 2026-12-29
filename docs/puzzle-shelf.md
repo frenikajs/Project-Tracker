@@ -57,13 +57,14 @@ slug") and a **shelf that can't be reached** ("could not check the shelf — …
 the **+ is deliberately withheld**: posting blind could duplicate a card that is already there.
 
 The **+ never comes back** once a card exists. After that, **every Save updates the card** from the
-project (title, link, blurb, type, difficulty, date and image), so the tracker wins over a hand edit
+project (title, link, blurb, type, difficulty and date), so the tracker wins over a hand edit
 in `landing-admin`. Change the project, not the card.
 
 ### The thumbnail comes from the project's product image
 
-The **+** itself sends no image. **Every Save does** (`api/site-sync.php`), along with every upload
-in the form's Product Image panel: it sends the `square` and `poster` cuts, and the card uses them.
+The **+** itself sends no image. A Save (`api/site-sync.php`) gives a card with no picture its first
+one (the `square` and `poster` cuts); after that only **Update Image** in the form's Marketing card
+replaces it.
 Until a project has a product image, the reply's `hasImage:false` keeps the crossed-out marker on
 screen. That marker is drawn (a grayscale 🖼️ with a struck-through bar) rather than picked from the
 emoji set — there is no "crossed-out image" glyph, and 🚫 beside 🖼️ reads as two unrelated icons.

@@ -13,9 +13,11 @@ header('Content-Type: application/json');
 //                                            (from what was last heard; no call
 //                                            to the blog)
 //   POST {projectId: 12}                     bring every post up to date (every
-//                                            Save and image upload): retry a
-//                                            failed create, send a moved date,
-//                                            send a new product image
+//                                            Save): retry a failed create, send
+//                                            a moved date, give a new post its
+//                                            first image
+//   POST {projectId: 12, images: true}       the same, and replace the featured
+//                                            images (the Update Image button)
 //   POST {projectId: 12, posts: [{type, post}, …]}
 //                                            the import: store the bundle's
 //                                            `blogPosts` and create them
@@ -73,4 +75,4 @@ if (isset($input['posts']) && is_array($input['posts']) && $input['posts']) {
     $posts = [['type' => 'tips', 'post' => $input['post']]];
 }
 
-echo json_encode(blogSyncProject($pdo, $projectId, $posts));
+echo json_encode(blogSyncProject($pdo, $projectId, $posts, !empty($input['images'])));

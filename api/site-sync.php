@@ -13,10 +13,10 @@ header('Content-Type: application/json');
 
 // ── /api/site-sync.php — publish this project to the public sites on SAVE ────
 //
-//   POST {projectId: 12}
+//   POST {projectId: 12}                 every Save: the words, link and dates
+//   POST {projectId: 12, images: true}   the Update Image button: the pictures too
 //
-// Called by js/project-form.js after every successful Save, and after a product
-// image upload, so one Save is the whole job: the owner never presses a second
+// Called by js/project-form.js after every successful Save, so one Save is the whole job: the owner never presses a second
 // button to get a puzzle onto /puzzles, hello and experiences.frenikadevon.com.
 //
 // Posts the project's CURRENT state to frenikadevon's catalog-sync-api.php,
@@ -43,7 +43,9 @@ header('Content-Type: application/json');
 //                    a Shopify mystery's is its Shopify row's date, when set
 //     type, difficulty (puzzles only)
 //     images       ← the `square` (hello tile) and `poster` (shelf, 4:5) cuts
-//                    from config/project-images.php, when uploaded
+//                    from config/project-images.php, when uploaded. ONLY for
+//                    Update Image, or when the site has no picture of this
+//                    project yet: a Save never re-sends one (2026-12-29)
 
 // The mystery product types (sql/031's Mystery family). Matched after
 // canonicalProductType(), so a renamed type still syncs.
@@ -56,7 +58,9 @@ function syncOut(array $body, int $status = 200): void {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') syncOut(['error' => 'Method not allowed'], 405);
-$projectId = (int) ((json_decode(file_get_contents('php://input'), true) ?: [])['projectId'] ?? 0);
+$input      = json_decode(file_get_contents('php://input'), true) ?: [];
+$projectId  = (int) ($input['projectId'] ?? 0);
+$withImages = !empty($input['images']);   // the Update Image button
 if ($projectId <= 0) syncOut(['error' => 'projectId is required'], 400);
 
 try {
@@ -190,14 +194,12 @@ if ($mStore === 'shopify') {
     catch (Throwable $e) { syncOut(['ok' => false, 'synced' => false, 'error' => 'the Shopify release date could not be read'], 500); }
     if ($shopifyDate !== '') $release = $shopifyDate;
 }
-$images  = [];
 // Both cuts for every kind: the square for hello, the 4:5 poster for the
-// /puzzles and /mystery shelves and the free-gift art. The site skips
-// re-writing an image whose bytes haven't changed.
-foreach (['square', 'poster'] as $size) {
-    $path = projectImagePath($projectId, $size);
-    if (is_file($path)) $images[$size] = ['data' => base64_encode((string) file_get_contents($path))];
-}
+// /puzzles and /mystery shelves and the free-gift art. The site keeps the
+// pictures it has when none are sent.
+$imagePaths = array_filter(array_combine(['square', 'poster'],
+    array_map(fn($size) => projectImagePath($projectId, $size), ['square', 'poster'])), 'is_file');
+$readImages = fn() => (object) array_map(fn($p) => ['data' => base64_encode((string) file_get_contents($p))], $imagePaths);
 
 $payload = [
     'slug' => $slug,
@@ -221,27 +223,39 @@ $payload = [
         'productType' => $type,
         'store'       => $isBook ? $bookStore['store'] : STORE_BUTTON_NAMES[$isDesk ? $deskStore : ($mStore ?: 'etsy')],
     ],
-    'images' => (object) $images,
+    'images' => $withImages ? $readImages() : (object) [],
 ];
 
-$ch = curl_init($api);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'X-Api-Token: ' . FRENIKADEVON_LANDING_TOKEN],
-    CURLOPT_CONNECTTIMEOUT => 5,
-    CURLOPT_TIMEOUT        => 30,   // carries up to two images
-]);
-// Best-effort, after every Save: skipped while frenikadevon is struggling.
-[$body, $error, $status] = outboundExec($ch, $api, OUTBOUND_BACKGROUND);
-curl_close($ch);
+$send = function (array $payload) use ($api, $withImages) {
+    $ch = curl_init($api);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'X-Api-Token: ' . FRENIKADEVON_LANDING_TOKEN],
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => count((array) $payload['images']) ? 30 : 15,
+    ]);
+    // A Save is best-effort: skipped while frenikadevon is struggling. The button always tries.
+    $answer = outboundExec($ch, $api, $withImages ? OUTBOUND_USER : OUTBOUND_BACKGROUND);
+    curl_close($ch);
+    return $answer;
+};
+[$body, $error, $status] = $send($payload);
 
 $remote = $body === false ? null : json_decode((string) $body, true);
 if (!is_array($remote) || empty($remote['ok'])) {
     syncOut(['ok' => false, 'synced' => false, 'desk' => $desk, 'error' => is_array($remote) && isset($remote['error'])
         ? 'frenikadevon: ' . $remote['error']
         : ($error !== '' ? 'Could not reach frenikadevon: ' . $error : 'frenikadevon returned HTTP ' . $status)], 502);
+}
+
+// The site has no picture of this project yet (a new card): give it its first
+// one, so it is never blank. After that only Update Image sends pictures.
+$hasImage = $withImages ? (bool) $imagePaths : !empty($remote['hasSquare']);
+if (!$withImages && $imagePaths && isset($remote['hasSquare']) && !$remote['hasSquare']) {
+    [$body] = $send(['images' => $readImages()] + $payload);
+    $hasImage = !empty(json_decode((string) $body, true)['ok']);
 }
 
 // A puzzle's campaign links become honest the moment its card first lands on
@@ -261,7 +275,7 @@ syncOut([
     'releaseDate' => (string) ($remote['releaseDate'] ?? ''),
     'freeOn'      => $freeOn,
     'mysteryShelf' => $kind === 'mystery' && $freeOn === '',
-    'hasImage'    => !empty($images),
+    'hasImage'    => $hasImage,
     'utmGenerated' => $utm,
     'shelf'       => $isBook ? PUZZLE_BOOK_SHELF : ($isDesk ? PUZZLE_DESK_SHELF : 'puzzles'),
     'desk'        => $desk,

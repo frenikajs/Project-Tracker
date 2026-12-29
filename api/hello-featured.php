@@ -150,6 +150,21 @@ if ($method !== 'POST') {
 
 // ── POST — feature it ────────────────────────────────────────────────────────
 // Each check names the one field to go and fill in.
+// {projectId, refresh: true} is the Update Image button: send it again only if
+// this project is pinned now, keeping the store its button points at.
+if (!empty($input['refresh'])) {
+    [$now, $status, $error] = featuredCall('GET', featuredConfig(), null);
+    if (!is_array($now) || empty($now['ok'])) {
+        http_response_code(502);
+        echo json_encode(['error' => $error !== '' ? 'Could not reach frenikadevon: ' . $error : 'frenikadevon returned HTTP ' . $status]);
+        exit;
+    }
+    if ($slug === '' || ($now['slug'] ?? '') !== $slug || empty($now['pinned'])) {
+        echo json_encode(['ok' => true, 'skipped' => true]);
+        exit;
+    }
+    $input['channel'] = (string) ($now['channel'] ?? '');
+}
 $channel = strtolower(trim((string) ($input['channel'] ?? '')));
 if (!isset(FEATURED_BUTTON_LABELS[$channel])) {
     http_response_code(422);

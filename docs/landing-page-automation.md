@@ -84,8 +84,8 @@ A project's landing page shows the project's **product image** once it has been 
 - The `square` cut is drawn in the hero; the `share` cut (1200 x 630) is the link preview.
 - It wins over the JSON's `heroArt` / `heroImage`, so landing-admin edits and re-imports can't
   bring an older picture back. With no project image, the page uses the JSON's own artwork.
-- It is sent when the page is created, and after that **only when you press Update Image** under the
-  Landing Page field. A Save, an upload or a removal never sends it. After uploading, cropping or
+- It is sent when the page is created, and after that **only when you press Update Image** in the
+  Marketing card. A Save, an upload or a removal never sends it. After uploading, cropping or
   removing an image, press the button (after a removal the page goes back to its own artwork).
 - The page is found from the **Landing Page address**, so a changed project slug doesn't lose it.
 - Here: `lib/landing-image.php`, `api/landing-image.php`. There: `landing-api.php`

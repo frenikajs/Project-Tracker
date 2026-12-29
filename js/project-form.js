@@ -1111,7 +1111,6 @@ function populateForm(project) {
   document.getElementById('slug').value        = project.slug ?? '';
   document.getElementById('landingPage').value = project.landingPage ?? '';
   savedLandingPage = project.landingPage ?? '';
-  storedLandingPage = savedLandingPage;
   renderOpenLinks();
   document.getElementById('status').value      = project.status ?? 'Backlog';
   document.getElementById('lane').value        = project.lane ?? '';
@@ -3588,7 +3587,6 @@ function renderLandingActions() {
   const needsSave = !isEditMode;
   createBtn.disabled = needsSave;
   utmBtn.disabled    = needsSave;
-  renderUpdateImageBtn();
 
   if (isPuzzle || isPrintables || isDigital) {
     // The shelf row carries its own hint; two explanations stacked under one
@@ -3780,7 +3778,6 @@ async function submitLandingPage() {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to create the landing page');
 
     document.getElementById('landingPage').value = data.url;
-    storedLandingPage = data.url;
     renderOpenLinks();
     utmLinks = Array.isArray(data.links) ? data.links : [];
     renderUtmLinks();
@@ -4887,8 +4884,8 @@ async function addToMysteryShelf(button) {
 }
 
 // ── Publish to the public sites (every Save) ─────────────────────────────────
-// Elimination puzzles and mysteries are pushed to frenikadevon.com on every save
-// and every image upload (api/site-sync.php → catalog-sync-api.php): the
+// Elimination puzzles and mysteries are pushed to frenikadevon.com on every save,
+// without the pictures unless the site has none yet (api/site-sync.php → catalog-sync-api.php): the
 // /puzzles shelf card, hello's automatic featured tile and
 // experiences.frenikadevon.com all follow from it. The Etsy release date goes
 // with it and the sites honour it themselves, so a future date needs nothing
@@ -4975,10 +4972,10 @@ async function syncQuickCard(id) {
   }
 }
 
-// ── The project's blog post (every Save and image upload) ───────────────────
+// ── The project's blog post (every Save) ────────────────────────────────────
 // A project imported with a `blogPost` has its own post on blog.frenikadevon.com
 // (lib/blog-link.php). This brings it up to date: retries a create that failed,
-// sends a moved date, sends a new product image as its featured image. Silent
+// sends a moved date, gives a new post its first featured image. Silent
 // when there is nothing to do; returns true when it showed a toast. Never throws.
 async function syncBlog(id) {
   if (!id) return false;
@@ -5012,61 +5009,83 @@ async function syncBlog(id) {
   }
 }
 
-// ── The landing page's picture (the Update Image button) ─────────────────────
-// Sends the project's saved image to its landing page on frenikadevon.com
-// (api/landing-image.php → lib/landing-image.php). ONLY when the button is
-// pressed (the owner's rule, 2026-12-29): never on a Save, an upload or a
-// removal. Creating the page still sends the image once.
+// ── Update Image (the Marketing card's button) ───────────────────────────────
+// Sends the project's SAVED image to every place that shows it. The only thing
+// that replaces a picture already on a site (the owner's rule, 2026-12-29): a
+// Save, an upload and a removal never do. (A Save still gives a place its FIRST
+// picture, so a new card is never blank.) One place at a time, so the server
+// does one job at once. Each answers with a name (updated), null (the project
+// isn't there) or throws.
+const IMAGE_PLACES = [
+  ['the shelves, hello and Experiences', async post => {
+    const d = await post('/api/site-sync.php', { images: true });
+    if (d.skipped) return null;
+    if (d.needs) throw new Error(`add ${d.needs.join(', ')} and save first`);
+    return !d.hasImage ? null
+      : d.kind === 'puzzle' ? 'the shelf, hello and Experiences' : 'the mystery shelf, hello and Experiences';
+  }],
+  ['the blog', async post => {
+    const d = await post('/api/blog-sync.php', { images: true });
+    return d.image ? `${d.image} blog post${d.image === 1 ? '' : 's'}` : null;
+  }],
+  ['the hello Quick Card', async post => {
+    const d = await post('/api/hello-quick-cards.php', { refresh: true, image: true });
+    if (d.needs) throw new Error(d.needs);
+    return d.skipped ? null : 'the hello Quick Card';
+  }],
+  ['the pinned hello tile', async post =>
+    (await post('/api/hello-featured.php', { refresh: true })).skipped ? null : 'the pinned hello tile'],
+  ['the Puzzle Vault', async post =>
+    (await post('/api/image-places.php', { place: 'vault' })).updated ? 'the Puzzle Vault' : null],
+  ['its giveaway page', async post => {
+    const n = (await post('/api/image-places.php', { place: 'giveaways' })).updated;
+    return n ? `${n} giveaway page${n === 1 ? '' : 's'}` : null;
+  }],
+  ['the landing page', async post =>
+    ({ updated: 'the landing page', same: 'the landing page', removed: 'the landing page (taken off)' })[
+      (await post('/api/landing-image.php', {})).image] || null],
+];
 
-// The Landing Page address the server has. The endpoint reads the saved one, so
-// the button waits while the field says something else.
-let storedLandingPage = '';
-
-/** Is this address a page of its own on frenikadevon.com? Same rule as landingPageSlug(). */
-function hasOwnLandingPage(url = document.getElementById('landingPage').value) {
-  try {
-    const u    = new URL(url.trim());
-    const slug = u.pathname.replace(/^\/+|\/+$/g, '').replace(/\.php$/, '');
-    return u.hostname.replace(/^www\./, '') === 'frenikadevon.com'
-        && /^[a-z0-9-]+$/.test(slug) && !['puzzles', 'mystery'].includes(slug);
-  } catch { return false; }
-}
-
-function renderUpdateImageBtn() {
-  const btn   = document.getElementById('updateLandingImageBtn');
-  const typed = document.getElementById('landingPage').value.trim();
-  const saved = isEditMode && typed === storedLandingPage.trim();
-  btn.style.display = hasOwnLandingPage(typed) ? '' : 'none';
-  btn.disabled = !saved;
-  btn.title = saved ? 'Show the image uploaded to this project on its landing page'
-                    : 'Save the project first: the landing page address has changed';
-}
-
-async function updateLandingImage() {
-  const btn = document.getElementById('updateLandingImageBtn');
+async function updateImages() {
+  const btn = document.getElementById('updateImagesBtn');
   const original = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Updating…';
-  try {
-    const res  = await fetch('/api/landing-image.php', {
+  const post = async (url, body) => {
+    const data = await panelJson(await fetch(url, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ projectId }),
-    });
-    const data = await panelJson(res);
-    if (!data.ok) throw new Error(data.error || 'unknown error');
-    const said = {
-      updated: 'The landing page now shows this project’s image.',
-      same:    'The landing page already shows this project’s image.',
-      removed: 'The image was taken off the landing page.',
-    }[data.image];
-    showToast(said || data.reason || 'There was nothing to update.', said ? 'success' : 'error');
-  } catch (err) {
-    console.error('Landing page image update failed', err);
-    showToast(`The landing page’s picture was not updated: ${err.message}. Press Update Image to try again.`, 'error');
+      body:    JSON.stringify({ projectId, ...body }),
+    }));
+    if (data.error || data.ok === false) throw new Error(data.error || 'unknown error');
+    return data;
+  };
+  const done = [], failed = [];
+  try {
+    if (!projectImage) await loadProjectImage(projectId);
+    // With no image there is nothing to send, but a landing page still has to
+    // let go of one that was removed.
+    const places = projectImage?.hasImage ? IMAGE_PLACES : IMAGE_PLACES.slice(-1);
+    for (const [i, [name, send]] of places.entries()) {
+      btn.textContent = `Updating ${i + 1} of ${places.length}…`;
+      try {
+        const said = await send(post);
+        if (said) done.push(said);
+      } catch (err) {
+        console.error(`Update Image: ${name}`, err);
+        failed.push(`${name} (${err.message})`);
+      }
+    }
+    const parts = [];
+    if (done.length)   parts.push(`Image is up to date on ${done.join(', ')}.`);
+    if (failed.length) parts.push(`Not updated: ${failed.join('; ')}. Press Update Image to try again.`);
+    if (!parts.length) parts.push(projectImage?.hasImage
+      ? 'Nothing needed updating: no site that shows this project was waiting for its image.'
+      : 'Upload an image to this project first.');
+    showToast(parts.join(' '), failed.length ? 'error' : done.length ? 'success' : 'info', failed.length ? 12000 : 7000);
+    if (done.length) loadBlogPosts(projectId);
   } finally {
     btn.textContent = original;
-    renderUpdateImageBtn();
+    btn.disabled = false;
   }
 }
 
@@ -5213,10 +5232,8 @@ async function uploadProjectImage(file, variant = '') {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
     projectImage = data;
     showToast((variant ? 'That crop was replaced.' : 'Image saved and cut to every size.')
-              + (hasOwnLandingPage() ? ' Press Update Image under Landing Page to show it there.' : ''), 'success');
-    syncToSites(projectId);   // the new image reaches the websites straight away
-    syncBlog(projectId);      // …and the project's blog post, as its featured image
-    saveImagesToDropbox(variant);   // …and Dropbox, in the project folder's Images
+              + ' Press Update Image under Marketing to show it on your sites.', 'success');
+    saveImagesToDropbox(variant);   // the sites wait for Update Image; Dropbox, in the project folder's Images
   } catch (err) {
     console.error(err);
     showToast(err.message, 'error');
@@ -5399,7 +5416,7 @@ async function deleteProjectImage() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || 'Could not remove the image');
     projectImage = data;
-    showToast('Image removed.' + (hasOwnLandingPage() ? ' Press Update Image under Landing Page to take it off that page too.' : ''), 'success');
+    showToast('Image removed here. Update Image under Marketing takes it off the landing page; other sites keep the last one.', 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -6205,6 +6222,11 @@ function renderLinkedImportButtons() {
   guide.style.display = ready ? '' : 'none';
   guide.href  = ready ? CONTENT_GUIDE_URL + encodeURIComponent(savedSlug || savedProjectName) : '#';
   guide.title = `Step-by-step recipes for every post planned for "${savedProjectName}"`;
+  const images = document.getElementById('updateImagesBtn');
+  images.disabled = !ready;
+  images.title = ready
+    ? 'Sends this project’s saved image everywhere it is shown: the shelves, hello, Experiences, the blog, the Puzzle Vault, giveaway pages and its landing page'
+    : 'Save the project first';
   for (const [kind, cfg] of Object.entries(LINKED_IMPORTS)) {
     const btn = document.getElementById(cfg.button);
     btn.disabled = !ready;
@@ -6675,7 +6697,6 @@ document.addEventListener('DOMContentLoaded', () => {
   renderPrettyLinks();
 
   document.getElementById('createLandingBtn').addEventListener('click', openLandingModal);
-  document.getElementById('updateLandingImageBtn').addEventListener('click', updateLandingImage);
   document.getElementById('closeLandingModal').addEventListener('click', closeLandingModal);
   document.getElementById('landingSubmitBtn').addEventListener('click', submitLandingPage);
 
@@ -6835,6 +6856,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('importTasksBtn').addEventListener('click', () => openLinkedImportModal('tasks'));
   document.getElementById('importContentBtn').addEventListener('click', () => openLinkedImportModal('content'));
+  document.getElementById('updateImagesBtn').addEventListener('click', updateImages);
   document.getElementById('importDatesBtn').addEventListener('click', () => openLinkedImportModal('dates'));
   document.getElementById('closeLinkedImportModal').addEventListener('click', closeLinkedImportModal);
   document.getElementById('linkedImportSubmitBtn').addEventListener('click', submitLinkedImport);

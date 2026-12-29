@@ -105,10 +105,6 @@ require_once __DIR__ . '/config/reveal.php';
             <button type="button" class="btn btn-secondary btn-sm" id="createLandingBtn" style="display: none;">
               ✨ Create Landing Page
             </button>
-            <!-- The only thing that changes the picture on an existing page. -->
-            <button type="button" class="btn btn-secondary btn-sm" id="updateLandingImageBtn" style="display: none;">
-              🖼️ Update Image
-            </button>
             <small class="form-hint" id="landingActionsHint" style="display: none;"></small>
           </div>
 
@@ -900,9 +896,9 @@ require_once __DIR__ . '/config/reveal.php';
           <!--
             PRODUCT IMAGE — uploaded once, stored already cut to every size the
             public sites draw (config/project-images.php), served back through
-            api/project-image.php. Every Save (and every upload) publishes
-            puzzles and mysteries to the sites via api/site-sync.php, and the
-            hello tile then shows the newest RELEASED one on its own. The ⭐
+            api/project-image.php. Update Image (Marketing card) sends it to
+            every site that shows it; a Save publishes the words only. The
+            hello tile shows the newest RELEASED one on its own. The ⭐
             Feature buttons PIN this project over that (api/hello-featured.php);
             Unpin hands the tile back to the automatic pick. renderProjectImage()
             and renderHelloFeatured() in js/project-form.js own both.
@@ -1472,6 +1468,10 @@ require_once __DIR__ . '/config/reveal.php';
                found there by the saved project name. A link, so it can't be
                disabled: renderLinkedImportButtons() hides it until saved. -->
           <a class="btn btn-secondary btn-sm" id="contentGuideLink" target="_blank" rel="noopener" style="display: none;">Content Guide</a>
+          <!-- Sends this project's saved image everywhere it is shown. The only
+               thing that replaces a picture already on a site: a Save and an
+               upload never do. updateImages() in js/project-form.js. -->
+          <button type="button" class="btn btn-secondary btn-sm" id="updateImagesBtn" disabled>🖼️ Update Image</button>
         </div>
         <!-- Marketing prompts: the Content Generator's prompts flagged "Send to
              projects", {project_name} filled in (api/project-prompts.php).

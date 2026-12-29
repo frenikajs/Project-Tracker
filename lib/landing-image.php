@@ -10,7 +10,7 @@
  * landing-admin edit nor a re-import brings an older picture back.
  *
  * landingImageSync() runs when the page is created (api/landing-page.php) and
- * when Update Image is pressed on the form (api/landing-image.php). Nothing
+ * when Update Image is pressed in the Marketing card (api/landing-image.php). Nothing
  * else calls it: not a Save, an upload or a removal (the owner's rule). It
  * sends the two sha1s first and the pictures only when frenikadevon says it
  * needs them.
