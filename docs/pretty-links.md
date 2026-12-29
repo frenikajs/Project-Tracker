@@ -1,10 +1,11 @@
 # Pretty listing links
 
-A short, slug-shaped link that redirects to a product's real Etsy or Patreon listing.
+A short, slug-shaped link that redirects to a product's real Etsy, Patreon or Shopify listing.
 
 ```
 https://frenikadevon.com/go/etsy/the-code-isnt-4837
 https://frenikadevon.com/go/patreon/the-code-isnt-4837
+https://frenikadevon.com/go/shopify/the-code-isnt-4837
 ```
 
 ---
@@ -123,7 +124,7 @@ curl -s -o /dev/null -w "%{http_code}
 
 ## Using it
 
-The 📋 button sits next to each listing field on the project form, and next to each listing in the
+The 📋 button sits on each store's row under **eCommerce Platforms** on the project form, and next to each listing in the
 grid's summary panel. It copies the pretty link, never the field's own contents — the ugly URL is
 already selectable in the input, and handing out something short is the whole point.
 
@@ -148,9 +149,8 @@ the target — but the default link is bare, which is the point.
 
 ## Notes for later
 
-- **The Patreon listing is deliberately not part of the Definition of Done**, and not part of the
-  `isIncomplete` badge in `api/projects.php`. Every project predates the column; folding it into
-  either gate would badge the whole board the day the migration runs.
+- **The Patreon listing is owed before Done when Patreon is one of the project's eCommerce Platforms.**
+  It is not part of the `isIncomplete` badge in `api/projects.php`.
 - **`Details.listing` is the Etsy listing and keeps its name.** Renaming it would break every
   skill-generated `Project Data.json` (they all send `listing`) and `config/dod.php` with it.
   `api/details.php` accepts `etsyListing` as a write alias and echoes one back on read — the same
@@ -176,8 +176,8 @@ the target — but the default link is bare, which is the point.
   count for the Desk's share-card funnel. `VAULT_CLICK_TOKEN` is written by
   `php tools/desk_click_token.php` in the Vault repo. Untagged clicks are still not counted (below).
   Etsy ignores the forwarded `src`, so this counts clicks, not sales.
-- **The redirector counts clicks on exactly one channel, and it is not a product one.** For `etsy`
-  and `patreon` it still logs nothing but failures: those resolve to a project that already has a
+- **The redirector counts clicks on exactly one channel, and it is not a product one.** For `etsy`,
+  `patreon` and `shopify` it still logs nothing but failures: those resolve to a project that already has a
   landing page reporting its own visits, and counting the pretty link under the same slug would
   double-count it. Campaign attribution for a product is what `ProjectUtmLinks` and the landing-page
   beacon are for (`docs/landing-page-automation.md`).

@@ -4,6 +4,7 @@ requireAuthRedirect();
 require_once __DIR__ . '/config/pretty-links.php';
 require_once __DIR__ . '/config/puzzle-vault.php';
 require_once __DIR__ . '/config/seasons.php';
+require_once __DIR__ . '/config/check-in.php';
 require_once __DIR__ . '/config/reveal.php';
 ?>
 <!DOCTYPE html>
@@ -13,6 +14,7 @@ require_once __DIR__ . '/config/reveal.php';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?= csrfMetaTag() ?>
   <script src="js/csrf.js?v=<?= filemtime(__DIR__ . '/js/csrf.js') ?>"></script>
+  <script src="js/confirm-dialog.js?v=<?= filemtime(__DIR__ . '/js/confirm-dialog.js') ?>"></script>
   <title>Project Tracker</title>
   <link rel="stylesheet" href="css/styles.css?v=<?= filemtime(__DIR__ . '/css/styles.css') ?>">
 </head>
@@ -79,14 +81,18 @@ require_once __DIR__ . '/config/reveal.php';
                  campaign links work for rooms unchanged. Required for every
                  room (docs/DOD-Escape-Room.md). -->
             <label for="landingPage" class="form-label" id="landingPageLabel">Landing Page</label>
-            <input
-              type="url"
-              id="landingPage"
-              class="form-input"
-              placeholder="https://example.com/landing"
-              maxlength="500"
-              autocomplete="off"
-            >
+            <div class="input-with-btn">
+              <input
+                type="url"
+                id="landingPage"
+                class="form-input"
+                placeholder="https://example.com/landing"
+                maxlength="500"
+                autocomplete="off"
+              >
+              <a class="btn btn-secondary btn-open-link" id="openLandingBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the landing page in a new tab">&#127758;</a>
+            </div>
           </div>
 
           <!--
@@ -241,15 +247,15 @@ require_once __DIR__ . '/config/reveal.php';
           </p>
         </div>
 
-        <!-- ── Puzzle complete by ──
-             A read-only label, not a field: the day an elimination puzzle has to
-             be finished and run through /puzzle so its launch plan starts on
-             time. Computed from the two release dates above as you type
-             (renderPuzzleCompleteBy() in js/project-form.js), never stored. -->
-        <div class="form-group" id="puzzleCompleteByGroup" style="display: none;">
-          <span class="form-label">Puzzle Complete By</span>
-          <div class="complete-by" id="puzzleCompleteBy">&mdash;</div>
-          <p class="form-hint" id="puzzleCompleteByHint"></p>
+        <!-- ── Puzzle / Mystery complete by ──
+             A read-only label, not a field: the day an elimination puzzle or
+             a mystery has to be finished and run through its skill so its
+             launch plan starts on time. Computed from the release dates above as you type
+             (renderCompleteBy() in js/project-form.js), never stored. -->
+        <div class="form-group" id="completeByGroup" style="display: none;">
+          <span class="form-label" id="completeByLabel">Puzzle Complete By</span>
+          <div class="complete-by" id="completeBy">&mdash;</div>
+          <p class="form-hint" id="completeByHint"></p>
         </div>
 
         <!-- ── Patreon Live ──
@@ -530,6 +536,23 @@ require_once __DIR__ . '/config/reveal.php';
           <p class="form-hint">The answer that unlocks the reveal on the puzzle&rsquo;s Verify page. Stored in capitals.</p>
         </div>
 
+        <!-- Combo Puzzle only (sql/073): the Desk case's code, beside the Puzzle
+             Code above, which belongs to its printable Vault puzzle. Shown by
+             renderDeskCodeField() in js/project-form.js for that type or while a
+             value is saved, and taken off once the Desk has found the case. -->
+        <div class="form-group" id="deskCodeGroup" style="display: none;">
+          <label for="deskCode" class="form-label">Desk Code</label>
+          <input
+            type="text"
+            id="deskCode"
+            class="form-input form-input-code"
+            placeholder="Desk case code"
+            maxlength="20"
+            autocomplete="off"
+          >
+          <p class="form-hint">The code buyers type on the Puzzle Desk (the same on Etsy, Shopify and Patreon). 3&ndash;20 letters, digits or hyphens (e.g. ESCAPE-0858), different from the Puzzle Code. Give the case this code in the Desk admin.</p>
+        </div>
+
         <!--
           PUZZLE VAULT — puzzle types only, sits under the two codes it is about.
 
@@ -595,6 +618,8 @@ require_once __DIR__ . '/config/reveal.php';
         <!--
           PUZZLE DESK — an Online Puzzle's counterpart of the Puzzle Vault panel
           above, laid out the same way (the vault panel never shows for one).
+          A Combo Puzzle shows BOTH panels: the Vault one for its printable
+          (Puzzle Code), this one for its Desk case (Desk Code).
           Its playable case is authored in the Desk admin
           (puzzles.frenikadevon.com/desk/admin.php) under this project's Puzzle
           Code; this panel says whether that case is linked, shows the two codes,
@@ -622,10 +647,10 @@ require_once __DIR__ . '/config/reveal.php';
 
             <dl class="puzzle-vault-facts">
               <div class="puzzle-vault-fact">
-                <dt>Puzzle Code</dt>
+                <dt id="deskPuzzleCodeLabel">Puzzle Code</dt>
                 <dd id="deskPuzzleCode" class="puzzle-vault-code">&mdash;</dd>
               </div>
-              <div class="puzzle-vault-fact">
+              <div class="puzzle-vault-fact" id="deskSolutionFact">
                 <dt>Solution Code</dt>
                 <dd id="deskSolutionCode" class="puzzle-vault-code">&mdash;</dd>
               </div>
@@ -751,8 +776,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openCanvaBtn"
-                      aria-label="Open the Canva link in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openCanvaBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the Canva link in a new tab">&#127758;</a>
             </div>
           </div>
 
@@ -767,8 +792,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openDropboxBtn"
-                      aria-label="Open the Dropbox link in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openDropboxBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the Dropbox link in a new tab">&#127758;</a>
             </div>
           </div>
 
@@ -803,8 +828,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openEtsyBtn"
-                      aria-label="Open the Etsy listing in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openEtsyBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the Etsy listing in a new tab">&#127758;</a>
               <button type="button" class="btn btn-secondary btn-copy-pretty" id="copyEtsyPrettyBtn" data-channel="etsy" data-copied-label="&#10003;" aria-label="Copy pretty Etsy link">&#128203;</button>
             </div>
             <span class="pretty-link-hint" id="etsyPrettyHint"></span>
@@ -821,8 +846,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openPatreonBtn"
-                      aria-label="Open the Patreon listing in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openPatreonBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the Patreon listing in a new tab">&#127758;</a>
               <button type="button" class="btn btn-secondary btn-copy-pretty" id="copyPatreonPrettyBtn" data-channel="patreon" data-copied-label="&#10003;" aria-label="Copy pretty Patreon link">&#128203;</button>
             </div>
             <span class="pretty-link-hint" id="patreonPrettyHint"></span>
@@ -862,8 +887,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="500"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openSpecialBtn"
-                      aria-label="Open the special page in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openSpecialBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the special page in a new tab">&#127758;</a>
             </div>
             <small class="form-hint">Any extra page this project needs a link to. Not a landing page &mdash; nothing is generated from it.</small>
           </div>
@@ -892,7 +917,7 @@ require_once __DIR__ . '/config/reveal.php';
               <!-- Every upload is also copied to <Dropbox folder>/Images
                    (api/dropbox-images.php); this re-sends the whole set. -->
               <button type="button" class="btn btn-secondary btn-sm" id="productImageDropboxBtn" style="display: none;"
-                      title="Save the image and every size to the project's Dropbox folder, in Images">Save to Dropbox</button>
+                      title="Save the image and every size to Dropbox, in an Images folder beside the buyers' viewing folder (one level up from the Dropbox link)">Save to Dropbox</button>
               <button type="button" class="btn btn-secondary btn-sm" id="productImageDeleteBtn" style="display: none;">Remove</button>
             </div>
             <div class="product-image-grid" id="productImageGrid"></div>
@@ -966,24 +991,21 @@ require_once __DIR__ . '/config/reveal.php';
           </div>
 
           <!--
-            MYSTERY SHELF — the mystery types' counterpart of the Puzzle Shelf row
-            above: whether this mystery is listed on frenikadevon.com/mystery,
-            grouped under its Theme, from its Etsy release date. Opt-in per project
-            (Details.mysteryShelf, sql/038). The + sets it and publishes at once
-            (api/mystery-shelf.php, then api/site-sync.php); Remove takes it off.
-            The checkbox stays, hidden, so a Save still sends the current value.
-            Shown for mystery types only by applyProductType(); renderMysteryShelf()
-            owns the + / Remove / hint.
+            MYSTERY SHELF — where this project stands on frenikadevon.com/mystery,
+            grouped there under its Theme. A mystery type is listed by every Save
+            (api/site-sync.php), so the row is only a status line. The + is for a
+            Simply Creative Games project of another type, which is listed only
+            when someone chooses to (Details.mysteryShelf, api/mystery-shelf.php);
+            the checkbox stays, hidden, so a Save still sends that choice.
+            Shown by applyProductType(); renderMysteryShelf() owns the + and hint.
           -->
           <div id="mysteryShelfGroup" style="display: none;">
             <span class="form-label">Mystery Shelf</span>
             <div class="puzzle-shelf-row">
               <a class="puzzle-shelf-link" href="https://frenikadevon.com/mystery#shelf" target="_blank" rel="noopener">frenikadevon.com/mystery</a>
               <button type="button" class="btn btn-secondary btn-shelf-add" id="addToMysteryShelfBtn"
-                      title="Add this mystery to the shelf" aria-label="Add this mystery to the shelf"
+                      title="Add this project to the mystery shelf" aria-label="Add this project to the mystery shelf"
                       style="display: none;">+</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="removeFromMysteryShelfBtn"
-                      style="display: none;">Remove</button>
               <input type="checkbox" id="mysteryShelf" hidden>
             </div>
             <small class="form-hint" id="mysteryShelfHint"></small>
@@ -1043,6 +1065,13 @@ require_once __DIR__ . '/config/reveal.php';
               <input type="checkbox" id="hostPack" class="checkbox-input">
               <span class="checkbox-text">Host Pack</span>
             </label>
+            <!-- The mysteries' third pack (sql/068): an add-on sold as its own
+                 product. Offered to the Mystery types only (unless already
+                 ticked, same rule as above). renderAddOnLink() owns it. -->
+            <label class="checkbox-label" id="addOnLabel">
+              <input type="checkbox" id="addOn" class="checkbox-input">
+              <span class="checkbox-text">Add-On</span>
+            </label>
           </div>
 
           <!--
@@ -1087,8 +1116,8 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openExpansionBtn"
-                      aria-label="Open the expansion pack link in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openExpansionBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the expansion pack link in a new tab">&#127758;</a>
             </div>
           </div>
 
@@ -1129,8 +1158,46 @@ require_once __DIR__ . '/config/reveal.php';
                 maxlength="250"
                 autocomplete="off"
               >
-              <button type="button" class="btn btn-secondary btn-open-link" id="openHostPackBtn"
-                      aria-label="Open the host pack link in a new tab">&#127758;</button>
+              <a class="btn btn-secondary btn-open-link" id="openHostPackBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the host pack link in a new tab">&#127758;</a>
+            </div>
+          </div>
+
+          <!--
+            The Add-On's own slug (sql/068), which Metrics matches against its
+            Etsy SKU. Shown while the box is ticked; ticking it fills in
+            <project slug>-addon. renderAddOnLink() owns the visibility.
+          -->
+          <div class="form-group" id="addOnSlugGroup" style="display: none;">
+            <label for="addOnSlug" class="form-label">Add-On Slug</label>
+            <input
+              type="text"
+              id="addOnSlug"
+              class="form-input"
+              placeholder="e.g. firecracker-finale-addon"
+              maxlength="32"
+              autocomplete="off"
+            >
+            <small class="form-hint">Lowercase, hyphenated, 32 characters max. Use it as the Add-On's Etsy SKU so Metrics can match its sales.</small>
+          </div>
+
+          <!--
+            Where the add-on is sold. Same arrangement as the host pack link
+            above, kept out of `listing` for the same reason (sql/068).
+          -->
+          <div class="form-group" id="addOnLinkGroup" style="display: none;">
+            <label for="addOnLink" class="form-label">Add-On Link</label>
+            <div class="input-with-btn">
+              <input
+                type="text"
+                id="addOnLink"
+                class="form-input"
+                placeholder="https://www.etsy.com/listing/... — or notes"
+                maxlength="250"
+                autocomplete="off"
+              >
+              <a class="btn btn-secondary btn-open-link" id="openAddOnBtn" target="_blank" rel="noopener noreferrer"
+                      role="button" aria-disabled="true" aria-label="Open the add-on link in a new tab">&#127758;</a>
             </div>
           </div>
         </div>
@@ -1150,15 +1217,50 @@ require_once __DIR__ . '/config/reveal.php';
               rows="8"
             ></textarea>
           </div>
+          <!-- When the check-in below is due (sql/076). Until someone chooses, the
+               Mystery types are off and every other type is on at 7 days
+               (renderCheckIn() in js/project-form.js). -->
           <div class="form-group">
-            <label for="sevenDayMessage" class="form-label">Seven-Day Message (check-in + review ask)</label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="sendCheckIn" class="switch-input" role="switch">
+              <span class="checkbox-text">Send Check-In Message</span>
+            </label>
+            <div id="checkInDaysGroup" class="check-in-days" hidden>
+              <label for="checkInDays" class="form-label">Send it this long after the order</label>
+              <select id="checkInDays" class="form-input form-select"></select>
+            </div>
+            <small class="form-hint" id="checkInHint"></small>
+          </div>
+          <div class="form-group">
+            <label for="sevenDayMessage" class="form-label">Check-In Message (with the review ask)</label>
             <textarea
               id="sevenDayMessage"
               class="form-input form-textarea"
-              placeholder="Blank = the default 7-day message in Metrics"
+              placeholder="Blank = the default check-in message in Metrics"
               maxlength="5000"
               rows="8"
             ></textarea>
+          </div>
+          <!-- Special Message (sql/069): special projects only (renderSpecialMessage()
+               in js/project-form.js; a saved value keeps it on screen). From its
+               date, Metrics' Follow-ups page lists every order of this slug under
+               Special Messages with one Copy button, until it is marked sent. -->
+          <div id="specialMessageGroup" hidden>
+            <div class="form-group">
+              <label for="specialMessage" class="form-label">Special Message</label>
+              <textarea
+                id="specialMessage"
+                class="form-input form-textarea"
+                placeholder="A one-off message to everyone who bought this project"
+                maxlength="5000"
+                rows="8"
+              ></textarea>
+            </div>
+            <div class="form-group">
+              <label for="specialMessageDate" class="form-label">Special Message Date</label>
+              <input type="date" id="specialMessageDate" class="form-input">
+              <small class="form-hint">On this day, Metrics' Follow-ups page lists every Etsy order whose SKU is this project's slug under <strong>Special Messages</strong>, with one Copy button and an Open order button per order. It stays there until marked sent; a new date brings it back.</small>
+            </div>
           </div>
         </div>
 
@@ -1239,6 +1341,7 @@ require_once __DIR__ . '/config/reveal.php';
             <option value="In Progress">In Progress</option>
             <option value="Review">Review</option>
             <option value="Done">Done</option>
+            <option value="Archive">Archive &mdash; force Done (skips the checklist)</option>
           </select>
         </div>
 
@@ -1405,6 +1508,21 @@ require_once __DIR__ . '/config/reveal.php';
         <h3 class="info-title">Emails</h3>
         <p class="form-hint" id="projectEmailsNote" style="display: none;"></p>
         <div id="projectEmailsList" class="patreon-posts"></div>
+      </div>
+
+      <!-- Launch Posts (sql/080, api/launch-posts.php): the Instagram Coming Soon,
+           Available Now and Last Call posts. Captions come from the import
+           (`launchPosts`); Images are ready finds each picture in the project's
+           Dropbox Images folder and schedules it in the Content app. Hidden until
+           the project has captions. renderLaunchPosts() in js/project-form.js. -->
+      <div class="form-side-card" id="launchPostsCard" style="display: none;">
+        <h3 class="info-title">Launch Posts</h3>
+        <p class="form-hint" id="launchPostsNote" style="display: none;"></p>
+        <div id="launchPostsList" class="patreon-posts"></div>
+        <button type="button" class="btn btn-secondary launch-posts-btn" id="launchPostsBtn" disabled
+                title="Look in the project's Dropbox Images folder and schedule each post on Instagram">Images are ready</button>
+        <p class="form-hint">Schedules each post on Instagram from the project's Dropbox Images folder, using the saved dates.</p>
+        <ul class="launch-posts-results" id="launchPostsResults" aria-live="polite" style="display: none;"></ul>
       </div>
 
       <!-- Pinterest (sql/061, api/project-pins.php): the Pinterest entries of the
@@ -1642,6 +1760,9 @@ require_once __DIR__ . '/config/reveal.php';
     window.DIFFICULTY_LEVELS   = <?= json_encode(DIFFICULTY_LEVELS) ?>;
     // From config/seasons.php — the keys are what Details.season stores.
     window.SEASONS             = <?= json_encode(SEASONS) ?>;
+    // From config/check-in.php — the days the check-in dropdown offers (sql/076).
+    window.CHECK_IN_DAYS         = <?= json_encode(CHECK_IN_DAYS) ?>;
+    window.CHECK_IN_DEFAULT_DAYS = <?= json_encode(CHECK_IN_DEFAULT_DAYS) ?>;
     // From config/reveal.php — where the Reveal app lives.
     window.REVEAL_BASE         = <?= json_encode(REVEAL_BASE) ?>;
   </script>

@@ -41,20 +41,28 @@ const PRODUCT_LABELS = {
   'Printable Mystery':   { accessCode: 'Access Code', sequenceLink: 'Link' },
   'Interactive Mystery': { accessCode: 'Access Code', sequenceLink: 'Sequence Link' },
   'Combo Mystery':       { accessCode: 'Access Code', sequenceLink: 'Sequence Link' },
-  'Escape Room':         { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Online Escape Room':  { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Printable Escape Room': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Online Scavenger Hunt': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Printable Scavenger Hunt': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Puzzle Book':         { accessCode: 'Access Code', sequenceLink: 'Link' },
   'Online Puzzle':      { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
   'Elimination Puzzle': { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
+  'Combo Puzzle':       { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
   'Other':              { accessCode: 'Access Code', sequenceLink: 'Link' },
 };
 
 // The types mirrored into the Puzzles DB on import — must match PUZZLE_TYPES in
 // config/dod.php, which api/puzzle-sync.php uses for the authoritative check.
-const PUZZLE_PRODUCT_TYPES = ['Elimination Puzzle', 'Online Puzzle'];
+const PUZZLE_PRODUCT_TYPES = ['Elimination Puzzle', 'Online Puzzle', 'Combo Puzzle'];
 
 // The types played on the Puzzle Desk — must match DESK_TYPES in config/dod.php.
 // An import seeds such a project's Vault row like any puzzle's, but its playable
 // case is authored in the Desk admin, so the import says so (see syncPuzzle()).
-const DESK_PRODUCT_TYPES = ['Online Puzzle'];
+const DESK_PRODUCT_TYPES = ['Online Puzzle', 'Combo Puzzle'];
+// A Combo Puzzle is on the Desk AND in the Vault (two codes: accessCode for the
+// Vault puzzle, deskCode for the Desk case). Mirrors COMBO_PUZZLE_TYPES in config/dod.php.
+const COMBO_PRODUCT_TYPES = ['Combo Puzzle'];
 
 // Type renames, and the fallback when a record names no type. 'Online Sequence'
 // became 'Online Mystery' in sql/031 and every skill-generated Project Data.json
@@ -68,6 +76,9 @@ const DEFAULT_PRODUCT_TYPE = 'Online Mystery';
 
 const PRODUCT_TYPE_ALIASES = {
   'online sequence': 'Online Mystery',
+  'escape room': 'Online Escape Room',   // a parent type since Dec 2026
+  'book': 'Puzzle Book',                 // likewise
+  'scavenger hunt': 'Printable Scavenger Hunt',   // likewise
 };
 
 function canonicalProductType(type) {
@@ -433,6 +444,7 @@ function populateSummaryDetails(detail) {
   document.getElementById('summaryPinterest').textContent  = detail?.pinterest ? 'Yes' : 'No';
   document.getElementById('summaryExpansion').textContent  = detail?.expansion  ? 'Yes' : 'No';
   document.getElementById('summaryHostPack').textContent   = detail?.hostPack   ? 'Yes' : 'No';
+  document.getElementById('summaryAddOn').textContent      = Number(detail?.addOn ?? 0) ? 'Yes' : 'No';
   document.getElementById('summaryBlog').textContent       = detail?.blog       ? 'Yes' : 'No';
   document.getElementById('summaryEmail').textContent      = detail?.email      ? 'Yes' : 'No';
   document.getElementById('summarySocialMedia').textContent = detail?.socialMedia ? 'Yes' : 'No';
@@ -743,8 +755,17 @@ async function importProject() {
   //      skill's Project Data.json; "content" is also accepted as a legacy alias).
   //      Project sections go to this tracker; marketing and content sections are
   //      forwarded to the Priorities and Content DBs.
-  const asArray = Array.isArray(data) ? data : [data];
+  // A bare Landing Page JSON (the skills' Landing Page.json, chosen beside
+  // Project Data.json or pasted into the bundle) is tagged as a landing_page
+  // section, and once anything is tagged a bare project object is tagged too.
+  const asArray = (Array.isArray(data) ? data : [data])
+    .map(el => looksLikeLandingPage(el) ? { import_type: 'landing_page', page: el } : el)
+    // The skills' bare Threads Posts.json carries the Content app's own `type`.
+    .map(el => el && el.import_type === undefined && el.type === 'threads_posts' ? { ...el, import_type: 'threads_posts' } : el);
   const isBundle = asArray.some(el => el && typeof el.import_type === 'string');
+  if (isBundle) asArray.forEach(el => {
+    if (el && el.import_type === undefined && typeof el.projectName === 'string') el.import_type = 'project';
+  });
 
   const projectItems = isBundle
     ? asArray.filter(el => el && el.import_type === 'project')
@@ -753,11 +774,19 @@ async function importProject() {
   const contentSections   = isBundle ? asArray.filter(el => el && (el.import_type === 'content_calendar' || el.import_type === 'content')) : [];
   // Posts that land in the Content Generator as DRAFTS to approve (Registry_Spec.md §10.2).
   const draftSections     = isBundle ? asArray.filter(el => el && el.import_type === 'post_drafts') : [];
+  // Threads posts with their dates and times, for the Content Generator's Posts page.
+  const threadsSections   = isBundle ? asArray.filter(el => el && el.import_type === 'threads_posts') : [];
+  // Launch post captions alone, for a project already in the tracker (found by
+  // slug): nothing else on it is touched, unlike a re-import of its project section.
+  const launchSections    = isBundle ? asArray.filter(el => el && el.import_type === 'launch_posts') : [];
   // A giveaway proposed by a skill (Registry_Spec.md §10.4). One inside a project
   // section (a launch teaser) is sent after that project is saved.
   const giveawaySections  = isBundle ? asArray.filter(el => el && el.import_type === 'giveaway') : [];
   // The project's page in the Content Guide (scripts, shots, props), sent to the Content Generator.
   const guideSections     = isBundle ? asArray.filter(el => el && el.import_type === 'content_guide') : [];
+  // The page itself, created on frenikadevon through api/landing-page.php once
+  // its project is saved (landingPageFor() matches it to the project).
+  const landingSections   = isBundle ? asArray.filter(el => el && (el.import_type === 'landing_page' || el.import_type === 'landing')) : [];
 
   if (!isBundle && asArray.length === 1 && data && data.import_type === undefined && data.title && !data.projectName && data.startDate) {
     showToast('That looks like a giveaway file: add "import_type": "giveaway" to it.', 'error');
@@ -768,8 +797,10 @@ async function importProject() {
     return;
   }
   if (isBundle && projectItems.length === 0 && marketingSections.length === 0 && contentSections.length === 0
-      && draftSections.length === 0 && giveawaySections.length === 0 && guideSections.length === 0) {
-    showToast('Nothing to import: no project, marketing, content, post_drafts, content_guide or giveaway sections found.', 'error');
+      && draftSections.length === 0 && threadsSections.length === 0 && launchSections.length === 0 && giveawaySections.length === 0 && guideSections.length === 0) {
+    showToast(landingSections.length
+      ? 'A Landing Page JSON needs its project: choose Project Data.json and Landing Page.json together.'
+      : 'Nothing to import: no project, marketing, content, post_drafts, threads_posts, launch_posts, content_guide or giveaway sections found.', 'error');
     return;
   }
 
@@ -785,9 +816,12 @@ async function importProject() {
   const blogScheduled = [];
   const warnings = [];
   const importedProjects = [];   // {name, id}: the content section's pins are filed by product name
+  const landingNotes = [];
   try {
     for (const item of projectItems) {
-      const result = await importOne(item);
+      const result = await importOne(item, landingPageFor(item, landingSections, projectItems.length));
+      if (result.landing?.note)    landingNotes.push(result.landing.note);
+      if (result.landing?.warning) warnings.push(result.landing.warning);
       importedProjects.push({ name: String(item.projectName || '').trim().toLowerCase(), id: result.projectID });
       imported++;
       if (result.updated) updated++;
@@ -795,6 +829,7 @@ async function importProject() {
       if (result.dateWarning) warnings.push(result.dateWarning);
       if (result.patreonWarning) warnings.push(result.patreonWarning);
       if (result.emailWarning)   warnings.push(result.emailWarning);
+      if (result.launchWarning)  warnings.push(result.launchWarning);
       if (result.blog?.warning)   warnings.push(result.blog.warning);
       (result.blog?.scheduled || []).forEach(s => blogScheduled.push(s));
       // Names the registry corrected or didn't know (channel, platforms, type, season).
@@ -806,17 +841,23 @@ async function importProject() {
       if (result.puzzle === 'created')     { puzzlesCreated++; hintsCreated += (result.hints || 0); }
       else if (result.puzzle === 'skipped') puzzlesSkipped++;
       else if (result.puzzle === 'failed')  warnings.push(`${item.projectName}: puzzle sync failed (${result.reason})`);
-      if (result.desk) warnings.push(`${item.projectName}: an Online Puzzle is played on the Puzzle Desk — author its case in the Desk admin with the code ${result.code || 'from the project'}, then press + on the form's Puzzle Desk row.`);
+      if (result.desk) warnings.push(result.combo
+        ? `${item.projectName}: a Combo Puzzle's online case is played on the Puzzle Desk — author it in the Desk admin with the Desk Code ${result.code || 'from the project'} (not the Puzzle Code), then press List on the Desk on the form.`
+        : `${item.projectName}: an Online Puzzle is played on the Puzzle Desk — author its case in the Desk admin with the code ${result.code || 'from the project'}, then press + on the form's Puzzle Desk row.`);
     }
 
     // Fan the marketing/content sections out to their own apps' databases.
     // Best-effort: a sync failure is a warning, never a failed import.
     let marketingImported = 0;
+    let marketingJoined = 0;
+    const campaignNotes = [];
     let contentImported = 0;
     for (const section of marketingSections) {
       const r = await syncMarketing(section);
-      if (r.synced) marketingImported += (r.imported || 0);
+      if (r.synced) { marketingImported += (r.imported || 0); marketingJoined += (r.joined || 0); }
       else if (r.reason) warnings.push(`Marketing sync failed (${r.reason})`);
+      // Campaign tasks shared with another product's (lib/campaigns.php).
+      (r.campaignNotes || []).forEach(n => campaignNotes.push(n));
       // What lib/priorities-sync.php corrected (a brand, a duration) — listed, not hidden.
       (r.warnings || []).forEach(w => warnings.push(`Tasks: ${w}`));
     }
@@ -856,23 +897,46 @@ async function importProject() {
       (r.messages || []).forEach(w => warnings.push(`Drafts: ${w}`));
     }
 
+    let threadsImported = 0;
+    for (const section of threadsSections) {
+      const r = await syncThreads(section);
+      if (r.synced) threadsImported += (r.imported || 0);
+      else if (r.reason) warnings.push(`Threads posts not sent (${r.reason})`);
+      (r.warnings || []).forEach(w => warnings.push(`Threads: ${w}`));
+    }
+
+    const launchSaved = [];
+    for (const section of launchSections) {
+      const r = await syncLaunchSection(section);
+      if (r.saved) launchSaved.push(r.saved);
+      if (r.warning) warnings.push(r.warning);
+    }
+
     const created = imported - updated;
-    let msg = `Imported ${imported} project${imported !== 1 ? 's' : ''}`;
-    if (updated) msg += ` (${updated} updated, ${created} new)`;
-    msg += '.';
+    let msg = '';
+    if (imported || !launchSaved.length) {
+      msg = `Imported ${imported} project${imported !== 1 ? 's' : ''}`;
+      if (updated) msg += ` (${updated} updated, ${created} new)`;
+      msg += '.';
+    }
     if (puzzlesCreated) {
       msg += ` ${puzzlesCreated} puzzle${puzzlesCreated !== 1 ? 's' : ''} added to Puzzles DB`;
       msg += hintsCreated ? ` (${hintsCreated} hint${hintsCreated !== 1 ? 's' : ''}).` : '.';
     }
     if (puzzlesSkipped) msg += ` ${puzzlesSkipped} already in Puzzles DB (skipped).`;
     if (marketingImported) msg += ` ${marketingImported} marketing task${marketingImported !== 1 ? 's' : ''} added to Priorities.`;
+    if (marketingJoined) msg += ` ${marketingJoined} combined with campaign task${marketingJoined !== 1 ? 's' : ''} already planned.`;
     if (contentImported) msg += ` ${contentImported} content post${contentImported !== 1 ? 's' : ''} added to Content Generator.`;
     if (guidesSent) msg += ` Content Guide sent to Content Generator.`;
     if (pinsSaved) msg += ` ${pinsSaved} pin${pinsSaved !== 1 ? 's' : ''} on the Pinterest card.`;
     if (draftsImported) msg += ` ${draftsImported} draft post${draftsImported !== 1 ? 's' : ''} waiting for approval in Content Generator.`;
+    if (threadsImported) msg += ` ${threadsImported} Threads post${threadsImported !== 1 ? 's' : ''} waiting in Content Generator > Posts (Approve & schedule all shown).`;
+    if (launchSaved.length) msg += ` Launch post captions saved for ${launchSaved.join(', ')}: press Images are ready on the project.`;
     if (giveawaysSaved) msg += ` ${giveawaysSaved} giveaway${giveawaysSaved !== 1 ? 's' : ''} saved (Registry > Giveaways).`;
+    if (landingNotes.length) msg += ' ' + landingNotes.join(' ');
     if (blogScheduled.length) msg += ` ${blogScheduled.length === 1 ? 'Blog post' : 'Blog posts'} scheduled: ${blogScheduled.join('; ')}.`;
-    showToast(msg, 'success');
+    if (campaignNotes.length) msg += ' Campaign: ' + campaignNotes.join(' | ');
+    showToast(msg.trim(), 'success');
     if (warnings.length) showToast(warnings.join(' | '), 'error');
     closeImportModal();
     const { search, option } = getFilters();
@@ -918,7 +982,8 @@ async function syncMarketing(section) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok)     return { synced: false, reason: data.detail || data.error || `HTTP ${res.status}` };
-    if (data.synced) return { synced: true, imported: data.imported || 0, warnings: data.warnings || [] };
+    if (data.synced) return { synced: true, imported: data.imported || 0, joined: data.joined || 0,
+                              campaignNotes: data.campaignNotes || [], warnings: data.warnings || [] };
     return { synced: false, reason: data.reason };
   } catch (err) {
     return { synced: false, reason: err.message };
@@ -1008,6 +1073,27 @@ async function syncPostDrafts(section, projectId = null) {
   }
 }
 
+// Forward a bundle's "threads_posts" section to the Content Generator, where the
+// posts land as drafts with their date and time proposed (best-effort). Returns
+// { synced, imported?, skipped?, reason?, warnings: [] }.
+async function syncThreads(section) {
+  const posts = Array.isArray(section.posts) ? section.posts : section.items;
+  if (!Array.isArray(posts) || posts.length === 0) return { synced: false, reason: 'no posts in the section', warnings: [] };
+  try {
+    const res = await fetch('/api/threads-sync.php', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ section }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { synced: false, reason: data.detail || data.error || `HTTP ${res.status}`, warnings: [] };
+    if (data.synced) return { synced: true, imported: data.imported || 0, skipped: data.skipped || 0, warnings: data.warnings || [] };
+    return { synced: false, reason: data.reason, warnings: [] };
+  } catch (err) {
+    return { synced: false, reason: err.message, warnings: [] };
+  }
+}
+
 const WIP_LIMIT = 3; // must match api/projects.php WIP_LIMIT
 
 // Upsert one project, then upsert its details.
@@ -1055,7 +1141,7 @@ function pickPresent(obj, keys) {
   return out;
 }
 
-async function importOne(item) {
+async function importOne(item, landingJson = null) {
   const slug = (item.slug ?? '').trim();
 
   // Find the existing project this import should update (by slug).
@@ -1084,7 +1170,11 @@ async function importOne(item) {
     slug:        item.slug ?? null,
     // The type decides the slug limit (an Online Puzzle may run past 27).
     productType: canonicalProductType((item.details ?? item).productType) || null,
-    landingPage: item.landingPage ?? null,
+    // With a Landing Page JSON the page is created below and api/landing-page.php
+    // records its address, so a frenikadevon /<slug> URL in the bundle is not
+    // stored first (it would point at a page that doesn't exist yet).
+    landingPage: (landingJson && (!item.landingPage || isOwnLandingAddress(item.landingPage, slug)))
+      ? null : (item.landingPage ?? null),
     status:      'In Progress',           // imports move the card into In Progress
     releaseDate: (item.etsyReleaseDate ?? item.releaseDate) || null,
     patreonReleaseDate: (patreonLiveFrom(importedDates) ?? item.patreonReleaseDate) || null,
@@ -1175,6 +1265,11 @@ async function importOne(item) {
       // Each pack's own Etsy SKU slug (sql/044), sent only when the bundle
       // has it so a re-import can't blank one set on the form.
       ...pickPresent(details, ['expansionSlug', 'hostPackSlug']),
+      // The mysteries' Add-On (sql/068), only when the bundle has it: the
+      // server writes it only when `addOn` is sent.
+      ...pickPresent(details, ['addOn', 'addOnLink', 'addOnSlug']),
+      // A Combo Puzzle's Desk case code (sql/073); only when the bundle has it.
+      ...pickPresent(details, ['deskCode']),
       blog:         !!details.blog,
       email:        !!details.email,
       socialMedia:  !!details.socialMedia,
@@ -1193,7 +1288,9 @@ async function importOne(item) {
       ...pickPresent(details, ['shortBlurb', 'freeOn', 'mysteryShelf', 'season', 'notes']),
       // The Etsy follow-up messages (sql/067) the skills write; Metrics'
       // follow-ups page copies them for this product's orders.
-      ...pickPresent(details, ['followupMessage', 'sevenDayMessage']),
+      ...pickPresent(details, ['followupMessage', 'sevenDayMessage', 'specialMessage', 'specialMessageDate']),
+      // When Metrics lists the check-in (sql/076); never chosen = by type.
+      ...pickPresent(details, ['sendCheckIn', 'checkInDays']),
       // The registry's per-product fields (sql/049), guarded the same way. An
       // older skill's `holiday` is resolved to its season by api/details.php.
       ...pickPresent(details, ['hook', 'audience', 'spineOverride', 'evergreenCadence']),
@@ -1210,14 +1307,27 @@ async function importOne(item) {
     const d = await detailRes.json().catch(() => ({}));
     throw new Error(d.detail || d.error || `HTTP ${detailRes.status} (details)`);
   }
+  const importedDetail = await detailRes.json().catch(() => ({}));
 
   // The channel, other release platforms and warnings for names the registry
   // doesn't know (lib/registry-import.php). Never fails the import.
   const registryWarnings = await syncRegistryFields(item, project.projectID);
+  if (importedDetail.checkInNotSaved) registryWarnings.push(importedDetail.checkInNotSaved);
 
   // Launch milestones for the Important Dates card. Best-effort, like the syncs
   // below: a date that won't save must not fail an otherwise-good import.
   const datesWarning = await syncImportantDates(item, project.projectID);
+
+  // The landing page on frenikadevon.com, from the bundle's Landing Page JSON.
+  // Best-effort like the rest: a failure is a warning, the project stays saved.
+  let landing = null;
+  if (landingJson) {
+    landing = await syncLandingPage(item, project.projectID, landingJson);
+  } else if (item.landingPage && isOwnLandingAddress(item.landingPage, slug)
+             && String(existing?.landingPage || '').trim() !== String(item.landingPage).trim()) {
+    landing = { warning: `${item.projectName}: Landing Page is set to ${item.landingPage}, but the import had no Landing Page JSON, `
+                       + 'so that page was not created. Import Project Data.json and Landing Page.json together (Choose File… takes both).' };
+  }
 
   // The project's own blog post (lib/blog-link.php), scheduled for the day
   // after the Etsy release. AFTER the dates, because it is scheduled from the
@@ -1230,6 +1340,9 @@ async function importOne(item) {
   const patreonWarning = await syncPatreonPosts(item, project.projectID);
   // The launch emails' copy (sql/059), shown on the form's Emails card.
   const emailWarning = await syncProjectEmails(item, project.projectID);
+  // The Instagram launch posts' captions (sql/080), for the form's Launch Posts
+  // card. Nothing is scheduled until its "Images are ready" button is pressed.
+  const launchWarning = await syncLaunchPosts(item, project.projectID);
 
   // For Online Puzzles, also seed a row in the separate Puzzles DB. Best-effort:
   // never let a Puzzles-DB hiccup fail an otherwise-successful tracker import.
@@ -1240,9 +1353,67 @@ async function importOne(item) {
   result.dateWarning = datesWarning;
   result.patreonWarning = patreonWarning;
   result.emailWarning   = emailWarning;
+  result.launchWarning  = launchWarning;
   result.blog        = blog;
   result.registryWarnings = registryWarnings;
+  result.landing     = landing;
   return result;
+}
+
+// A skill's Landing Page.json: the page object frenikadevon's landing-api.php
+// takes (title + theme + style, never a project or a tagged section).
+function looksLikeLandingPage(el) {
+  return !!el && typeof el === 'object' && !Array.isArray(el)
+    && el.import_type === undefined && el.projectName === undefined
+    && typeof el.title === 'string'
+    && el.style && typeof el.style === 'object'
+    && el.theme && typeof el.theme === 'object';
+}
+
+// Is url the address this slug's generated page gets on frenikadevon.com?
+function isOwnLandingAddress(url, slug) {
+  if (!slug) return false;
+  try {
+    const u = new URL(String(url).trim());
+    return /(^|\.)frenikadevon\.com$/i.test(u.hostname) && u.pathname.replace(/\/+$/, '') === '/' + slug;
+  } catch { return false; }
+}
+
+// The Landing Page JSON for one project item: its own (`landingPageJson`), else
+// the landing_page section whose slug or product names it, else the only
+// section when the bundle has one project.
+function landingPageFor(item, sections, projectCount) {
+  const own = item.landingPageJson ?? (item.details ?? {}).landingPageJson;
+  if (own && typeof own === 'object') return own;
+  const pageOf = s => (s.page && typeof s.page === 'object') ? s.page : (({ import_type, product, ...rest }) => rest)(s);
+  const slug = String(item.slug ?? '').trim();
+  const name = String(item.projectName ?? '').trim().toLowerCase();
+  const hit = sections.find(s => slug && (s.slug === slug || pageOf(s).slug === slug))
+           ?? sections.find(s => name && String(s.product ?? '').trim().toLowerCase() === name)
+           ?? (projectCount === 1 && sections.length === 1 ? sections[0] : null);
+  return hit ? pageOf(hit) : null;
+}
+
+// Create the project's landing page (api/landing-page.php: frenikadevon's
+// landing-api.php, then Projects.landingPage and the campaign links). A page
+// already on frenikadevon is kept, never overwritten. Returns { note } or { warning }.
+async function syncLandingPage(item, projectID, page) {
+  try {
+    const res  = await fetch('/api/landing-page.php', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ projectId: projectID, page, fromImport: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { warning: `${item.projectName}: landing page not created (${data.error || `HTTP ${res.status}`})` };
+    }
+    return { note: data.existed
+      ? `Landing page already on frenikadevon, kept as it is (edit it in landing-admin): ${data.url}.`
+      : `Landing page created: ${data.url}.` };
+  } catch (err) {
+    return { warning: `${item.projectName}: landing page not created (${err.message})` };
+  }
 }
 
 // POST the item to api/registry-import.php; returns readable warning strings.
@@ -1317,6 +1488,45 @@ async function syncProjectEmails(item, projectID) {
   }
 }
 
+// A `launch_posts` section: { slug, launchPosts: [...] } for a project that is
+// already here. Returns { saved: name | null, warning: string | null }.
+async function syncLaunchSection(section) {
+  const slug = String(section.slug ?? '').trim();
+  if (!slug) return { saved: null, warning: 'Launch posts: the section has no "slug", so the project is unknown.' };
+  try {
+    const res = await fetch(`/api/projects.php?slug=${encodeURIComponent(slug)}`);
+    const project = res.ok ? await res.json() : null;
+    if (!project?.projectID) return { saved: null, warning: `Launch posts: ${res.ok || res.status === 404 ? `no project has the slug "${slug}"` : `HTTP ${res.status}`}.` };
+    const posts = section.launchPosts ?? section.posts;
+    if (!Array.isArray(posts) || !posts.length) return { saved: null, warning: `${project.projectName}: the launch_posts section has no posts.` };
+    const warning = await syncLaunchPosts({ projectName: project.projectName, launchPosts: posts }, project.projectID);
+    return { saved: warning && warning.includes('not saved') ? null : project.projectName, warning };
+  } catch (err) {
+    return { saved: null, warning: `Launch posts not saved (${err.message}).` };
+  }
+}
+
+// Store the project's Instagram launch captions (`launchPosts`: coming_soon /
+// available_now / last_call) through api/launch-posts.php. Same shape and
+// posture as syncProjectEmails() above: a warning string, or null.
+async function syncLaunchPosts(item, projectID) {
+  const posts = item.launchPosts ?? (item.details ?? {}).launchPosts ?? null;
+  if (!posts || typeof posts !== 'object' || Object.keys(posts).length === 0) return null;
+  try {
+    const res  = await fetch(`/api/launch-posts.php?projectId=${projectID}`, {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ posts }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return `${item.projectName}: launch posts not saved (${data.error || `HTTP ${res.status}`}).`;
+    if (data.warnings && data.warnings.length) return `${item.projectName}: launch posts - ${data.warnings.join('; ')}.`;
+    return null;
+  } catch (err) {
+    return `${item.projectName}: launch posts not saved (${err.message}).`;
+  }
+}
+
 async function syncPatreonPosts(item, projectID) {
   const posts = item.patreonPosts ?? (item.details ?? {}).patreonPosts ?? null;
   if (!posts || typeof posts !== 'object' || Object.keys(posts).length === 0) return null;
@@ -1351,8 +1561,10 @@ async function syncImportantDates(item, projectID) {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ dates }),
     });
-    if (res.ok) return null;
     const d = await res.json().catch(() => ({}));
+    // Saving the dates also moves an Instagram launch post already scheduled.
+    const launch = d.launchPosts?.warnings ?? [];
+    if (res.ok) return launch.length ? `${item.projectName}: ${launch.join(' ')}` : null;
     return `${item.projectName}: important dates not saved (${d.detail || d.error || `HTTP ${res.status}`}).`;
   } catch (err) {
     return `${item.projectName}: important dates not saved (${err.message}).`;
@@ -1370,10 +1582,14 @@ async function syncPuzzle(item) {
   if (!PUZZLE_PRODUCT_TYPES.includes(productType)) return { puzzle: 'n/a' };
   // An Online Puzzle is never put in the Puzzle Vault: its case is authored in
   // the Desk admin, which makes the vault row for its code itself.
-  if (DESK_PRODUCT_TYPES.includes(productType)) {
+  if (DESK_PRODUCT_TYPES.includes(productType) && !COMBO_PRODUCT_TYPES.includes(productType)) {
     return { puzzle: 'n/a', desk: true, code: String(details.accessCode ?? '').trim().toUpperCase() };
   }
-  const desk = {};
+  // A Combo Puzzle is seeded into the Vault (its printable half, by accessCode)
+  // and ALSO has a Desk case, under its own deskCode, authored in the Desk admin.
+  const desk = COMBO_PRODUCT_TYPES.includes(productType)
+    ? { desk: true, combo: true, code: String(details.deskCode ?? '').trim().toUpperCase() }
+    : {};
 
   try {
     const res = await fetch('/api/puzzle-sync.php', {
@@ -1487,14 +1703,24 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('importChooseFileBtn').addEventListener('click', () => {
     document.getElementById('importFileInput').click();
   });
-  document.getElementById('importFileInput').addEventListener('change', function () {
-    const file = this.files && this.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => { document.getElementById('importJsonInput').value = reader.result; };
-    reader.onerror = () => showToast('Could not read file.', 'error');
-    reader.readAsText(file);
+  // Several files (Project Data.json + Landing Page.json, say) are joined into
+  // one bundle array; importProject() tags each piece.
+  document.getElementById('importFileInput').addEventListener('change', async function () {
+    const files = Array.from(this.files || []);
     this.value = '';
+    if (!files.length) return;
+    const box = document.getElementById('importJsonInput');
+    try {
+      const texts = await Promise.all(files.map(f => f.text()));
+      if (texts.length === 1) { box.value = texts[0]; return; }
+      const parts = texts.map((t, i) => {
+        try { return JSON.parse(t); }
+        catch (err) { throw new Error(`${files[i].name}: ${err.message}`); }
+      });
+      box.value = JSON.stringify(parts.flatMap(p => Array.isArray(p) ? p : [p]), null, 2);
+    } catch (err) {
+      showToast('Could not read file: ' + err.message, 'error');
+    }
   });
   document.getElementById('importModal').addEventListener('click', e => {
     if (e.target === document.getElementById('importModal')) closeImportModal();

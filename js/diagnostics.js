@@ -238,7 +238,7 @@ async function deleteType(typeID) {
   const warn = type && type.todoCount > 0
     ? `Delete this type? Its ${type.todoCount} to-do template(s) will be deleted too.`
     : 'Delete this type?';
-  if (!confirm(warn)) return;
+  if (!await askConfirm(warn, { ok: 'Delete', danger: true })) return;
 
   try {
     await apiJson(`/api/product-types.php?id=${typeID}`, { method: 'DELETE' });
@@ -570,7 +570,7 @@ async function addTodo() {
 }
 
 async function deleteTodo(todoID) {
-  if (!confirm('Delete this to-do? It will be removed from all projects.')) return;
+  if (!await askConfirm('Delete this to-do? It will be removed from all projects.', { ok: 'Delete', danger: true })) return;
 
   try {
     await apiJson(`/api/todos.php?id=${todoID}`, { method: 'DELETE' });

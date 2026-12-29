@@ -35,9 +35,30 @@ if (!is_file($integrations)) {
 }
 require_once $integrations;
 
-$body      = json_decode(file_get_contents('php://input'), true) ?? [];
-$projectId = (int) ($body['projectId'] ?? 0);
-$page      = $body['page'] ?? null;
+$body       = json_decode(file_get_contents('php://input'), true) ?? [];
+$projectId  = (int) ($body['projectId'] ?? 0);
+$page       = $body['page'] ?? null;
+// Sent by the grid's Import JSON (importOne() in js/main.js) when a bundle
+// carries the Landing Page JSON. Two differences from the button: a page that
+// already exists on frenikadevon is kept (not an error, never overwritten), and
+// a stored Landing Page that is already this slug's own address doesn't block.
+$fromImport = !empty($body['fromImport']);
+
+/** https://frenikadevon.com/<slug>: where landing-api.php puts this slug's page. */
+function landingAddressFor(string $slug): string {
+    $parts = parse_url(FRENIKADEVON_LANDING_API) ?: [];
+    $base  = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? 'frenikadevon.com');
+    return $base . '/' . $slug;
+}
+
+/** Is $stored the address this slug's page gets (any scheme, www or not, trailing slash)? */
+function isOwnLandingAddress(string $stored, string $slug): bool {
+    $a = parse_url(trim($stored)) ?: [];
+    $b = parse_url(landingAddressFor($slug)) ?: [];
+    $host = fn($h) => preg_replace('/^www\./i', '', strtolower((string) $h));
+    return isset($a['host']) && $host($a['host']) === $host($b['host'] ?? '')
+        && rtrim((string) ($a['path'] ?? ''), '/') === '/' . $slug;
+}
 
 if (!$projectId) {
     http_response_code(400);
@@ -61,16 +82,6 @@ try {
         exit;
     }
 
-    // The button is hidden once a landing page exists; enforce it here too so
-    // a stale tab can't quietly replace a live page.
-    if (trim((string) ($project['landingPage'] ?? '')) !== '') {
-        http_response_code(409);
-        // "and save" matters: the check is against the stored value, so
-        // clearing the field without saving still lands here.
-        echo json_encode(['error' => 'This project already has a landing page. Clear the Landing Page field and save, then try again.']);
-        exit;
-    }
-
     // The slug names the page: /<slug> on frenikadevon, and the same value the
     // Dropbox folder uses. Prefer the project's; fall back to one in the JSON.
     $slug = trim((string) ($project['slug'] ?? ''));
@@ -80,6 +91,22 @@ try {
     if (!preg_match('/^[a-z0-9-]+$/', $slug)) {
         http_response_code(422);
         echo json_encode(['error' => 'This project needs a lowercase-hyphenated slug before a landing page can be created — it becomes the page URL.']);
+        exit;
+    }
+
+    // The button is hidden once a landing page exists; enforce it here too so
+    // a stale tab can't quietly replace a live page. An import may go ahead
+    // when the stored value is this slug's own frenikadevon address: an earlier
+    // import stored that URL without creating the page, and frenikadevon
+    // itself refuses to overwrite a page that does exist.
+    $stored = trim((string) ($project['landingPage'] ?? ''));
+    if ($stored !== '' && !($fromImport && isOwnLandingAddress($stored, $slug))) {
+        http_response_code(409);
+        // "and save" matters: the check is against the stored value, so
+        // clearing the field without saving still lands here.
+        echo json_encode(['error' => $fromImport
+            ? 'This project already has a different landing page (' . $stored . '), so the Landing Page JSON was not used.'
+            : 'This project already has a landing page. Clear the Landing Page field and save, then try again.']);
         exit;
     }
 } catch (PDOException $e) {
@@ -121,6 +148,15 @@ if ($responseBody === false) {
 
 $remote = json_decode((string) $responseBody, true);
 
+// An import of a page that is already there: keep it (hand edits in
+// landing-admin must survive a re-import) and record its address.
+$alreadyThere = false;
+if ($fromImport && $httpStatus === 409 && is_array($remote)
+    && stripos((string) ($remote['error'] ?? ''), 'already exists') !== false) {
+    $remote       = ['ok' => true, 'url' => landingAddressFor($slug), 'created' => false];
+    $alreadyThere = true;
+}
+
 if (!is_array($remote) || empty($remote['ok'])) {
     // Pass the remote message through — this is a first-party endpoint you own,
     // so its error ("slug already exists", "check folder permissions") is the
@@ -157,6 +193,7 @@ try {
         'url'       => $url,
         'slug'      => $slug,
         'created'   => !empty($remote['created']),
+        'existed'   => $alreadyThere,
         'generated' => $generated,
         'links'     => fetchUtmLinks($pdo, $projectId),
     ]);

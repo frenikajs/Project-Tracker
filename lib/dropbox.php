@@ -4,8 +4,11 @@
  *
  * After an upload is cut to every size (lib/project-images.php), the original
  * and each cut are saved to an `Images` subfolder (PROJECT_IMAGE_DROPBOX_FOLDER)
- * of the folder named in the project's Dropbox field, which is created when it
- * is not there yet. Files are named after the project's slug:
+ * of the folder named in the project's Dropbox field (the project's own
+ * folder), created when it is not there yet. Dropbox names are
+ * case-insensitive, so an existing `images` folder is reused. (From 2026-12-11
+ * to 2026-12-16 they went to the PARENT's Images folder instead; that put them
+ * beside every other product in the type's folder.) Files are named after the project's slug:
  *     <slug>-original.<ext>   <slug>-square.jpg   <slug>-poster.jpg   …
  * and are overwritten on the next upload, so the folder always holds the
  * current set. Removing the image on the form does NOT remove these copies:
@@ -190,6 +193,69 @@ function dropboxEnsureFolder(array $cfg, string $path): string {
     return $status === 0 ? $error : "could not create {$path} ({$error})";
 }
 
+/** Dropbox's error as something to act on: reading needs permissions uploading did not. */
+function dropboxReadError(string $error): string {
+    if (stripos($error, 'missing_scope') !== false) {
+        return 'the saved Dropbox login may only write files. Turn on files.metadata.read and files.content.read '
+             . 'and make a new refresh token (docs/dropbox-images.md)';
+    }
+    return $error;
+}
+
+/**
+ * The files directly in $path: [lowercase name => ['name', 'path', 'hash', 'size']],
+ * or null with $why set. `hash` is Dropbox's content hash, so an unchanged file
+ * is recognized without downloading it.
+ */
+function dropboxListFiles(array $cfg, string $path, ?string &$why = null): ?array {
+    $out  = [];
+    $call = ['files/list_folder', ['path' => $path, 'limit' => 1000]];
+    for ($page = 0; $page < 10; $page++) {
+        [$status, $data, $error] = dropboxCall($cfg, $call[0], $call[1]);
+        if ($status !== 200 || !is_array($data)) {
+            $why = strpos($error, 'path/not_found') === 0 ? "there is no {$path} folder in Dropbox" : dropboxReadError($error);
+            return null;
+        }
+        foreach ($data['entries'] ?? [] as $e) {
+            if (($e['.tag'] ?? '') !== 'file') continue;
+            $out[mb_strtolower($e['name'])] = [
+                'name' => $e['name'], 'path' => $e['path_lower'] ?? ($path . '/' . $e['name']),
+                'hash' => (string) ($e['content_hash'] ?? $e['rev'] ?? ''), 'size' => (int) ($e['size'] ?? 0),
+            ];
+        }
+        if (empty($data['has_more'])) break;
+        $call = ['files/list_folder/continue', ['cursor' => $data['cursor']]];
+    }
+    return $out;
+}
+
+/** One file's bytes, or null with $why set. */
+function dropboxDownload(array $cfg, string $path, ?string &$why = null): ?string {
+    $url = DROPBOX_CONTENT . 'files/download';
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $token = dropboxAccessToken($cfg, $attempt > 0, $why);
+        if ($token === null) return null;
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => '',
+            // No body, but Dropbox refuses curl's default form content type.
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $token, 'Content-Type: application/octet-stream',
+                                       'Dropbox-API-Arg: ' . json_encode(['path' => $path], JSON_UNESCAPED_SLASHES)],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 60,
+        ]);
+        [$body, $err, $status] = outboundExec($ch, $url, OUTBOUND_USER);
+        curl_close($ch);
+        if ($body === false) { $why = "could not reach Dropbox ({$err})"; return null; }
+        if ($status === 200) return $body;
+        $error = json_decode((string) $body, true)['error_summary'] ?? "HTTP {$status}";
+        if ($status !== 401) break;   // a 401 may be the cached token: one fresh try
+    }
+    $why = dropboxReadError((string) $error);
+    return null;
+}
+
 /**
  * Save the project's image files to <its Dropbox folder>/Images.
  *
@@ -238,7 +304,7 @@ function projectImagesToDropbox(PDO $pdo, int $projectId, ?string $onlyVariant =
 
     $folder = dropboxFolderPath($cfg, (string) $row['dropbox'], $why);
     if ($folder === null) return ['reason' => $why] + $out;
-    $target = $folder . '/' . PROJECT_IMAGE_DROPBOX_FOLDER;
+    $target = rtrim($folder, '/') . '/' . PROJECT_IMAGE_DROPBOX_FOLDER;
     $out['folder'] = $target;
 
     if (($error = dropboxEnsureFolder($cfg, $target)) !== '') return ['reason' => $error] + $out;

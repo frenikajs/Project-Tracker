@@ -290,6 +290,7 @@ async function load() {
   renderSeasons();
   renderEvents();
   renderGiveaways();
+  loadPlan();
   loadHealth();
 }
 
@@ -339,7 +340,7 @@ function addAlias(type, id) {
 }
 
 async function deleteAlias(aliasID) {
-  if (!confirm('Remove this alias?')) return;
+  if (!await askConfirm('Remove this alias?', { ok: 'Remove', danger: true })) return;
   try { await saveAndReload('delete_alias', { aliasID }, 'Alias removed.'); } catch (e) { showToast(e.message, 'error'); }
 }
 
@@ -429,7 +430,7 @@ function editBrand(id) {
     { name: 'isActive', label: 'Active', type: 'checkbox' },
   ], b, async v => {
     const activeBrands = R.brands.filter(x => Number(x.isActive)).length;
-    if (!id && activeBrands >= 3 && !confirm('Freedom Constraint #3: no new brands through Year 2.\n\nCreate a fourth brand anyway?')) return false;
+    if (!id && activeBrands >= 3 && !await askConfirm('Freedom Constraint #3: no new brands through Year 2.\n\nCreate a fourth brand anyway?')) return false;
     return saveAndReload('save_brand', { brandID: id, ...v }, 'Brand saved.');
   });
 }
@@ -530,7 +531,7 @@ function editAccount(id, platformID) {
 }
 
 async function deleteAccount(id) {
-  if (!confirm('Remove this account from the registry?')) return;
+  if (!await askConfirm('Remove this account from the registry?', { ok: 'Remove', danger: true })) return;
   try { await saveAndReload('delete_account', { accountID: id }, 'Account removed.'); } catch (e) { showToast(e.message, 'error'); }
 }
 
@@ -758,7 +759,7 @@ async function makePlan(kind, id) {
 async function offerCloseTasks(kind, id, tasks) {
   if (!tasks || !tasks.length) return;
   const list = tasks.map(t => `• ${t.dueDate || 'no date'}  ${t.title}`).join('\n');
-  if (!confirm(`Remove its open tasks? These ${tasks.length} task(s) in Priorities will be marked complete:\n\n${list}`)) return;
+  if (!await askConfirm(`Remove its open tasks? These ${tasks.length} task(s) in Priorities will be marked complete:\n\n${list}`)) return;
   try {
     const r = await post('close_tasks', { kind, id });
     showToast(`${r.closed} task(s) closed in Priorities.`, 'success');
@@ -933,7 +934,7 @@ async function createGiveawayPage(id, btn) {
     showToast('Fill in Eligibility first (Edit): it becomes the Eligibility section of the rules on the page.', 'error');
     return;
   }
-  if (!confirm(`Create the entry page ${g.pageUrl}?\n\nIt is checked first: nothing may already be live at that address.\n`
+  if (!await askConfirm(`Create the entry page ${g.pageUrl}?\n\nIt is checked first: nothing may already be live at that address.\n`
     + 'The page shows the giveaway as it is in the registry, with the official rules (eligibility, dates, prize, entry actions) as its #rules section. '
     + 'It becomes this giveaway\'s Entry page and Rules page, and the slug can\'t change afterwards.')) return;
   if (btn) btn.disabled = true;
@@ -1054,7 +1055,7 @@ async function announceWinner(id) {
 }
 
 async function setGiveawayStatus(id, status) {
-  if (status === 'cancelled' && !confirm('Cancel this giveaway?')) return;
+  if (status === 'cancelled' && !await askConfirm('Cancel this giveaway?', { ok: 'Cancel giveaway', cancel: 'Keep it', danger: true })) return;
   try {
     const r = await post('giveaway_status', { giveawayID: id, status });
     await load();
@@ -1122,7 +1123,7 @@ async function previewBackfill() {
       ${todo.length ? '<button class="btn btn-primary btn-sm" id="backfillApply">Apply to these projects</button>' : ''}`;
     const apply = document.getElementById('backfillApply');
     if (apply) apply.addEventListener('click', async () => {
-      if (!confirm(`Set the channel on ${todo.length} project(s)? Projects that already have a channel are not touched.`)) return;
+      if (!await askConfirm(`Set the channel on ${todo.length} project(s)? Projects that already have a channel are not touched.`)) return;
       try {
         const r = await post('backfill_apply', {});
         box.innerHTML = `<p>${r.updated} project(s) updated.</p>`;
@@ -1132,6 +1133,368 @@ async function previewBackfill() {
   } catch (e) {
     box.innerHTML = `<p class="reg-error">${escapeHtml(e.message)}</p>`;
   }
+}
+
+// ── Planning (the yearly release plan, sql/074, lib/release-plan.php) ─────────
+// Rows are built once per year from the seasons by the release rules, then
+// edited here. "Add to Tracker" creates the project with the same requests the
+// form makes (project, details, stores) and links the row to it, after which
+// the row shows the project's own dates.
+
+let PLAN = null;
+let planYear = (() => { const d = new Date(); return d.getMonth() >= 9 ? d.getFullYear() + 1 : d.getFullYear(); })();
+const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function planDay(d) {
+  if (!d) return '';
+  const [y, m, day] = d.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, day));
+  return `${DAY_ABBR[dt.getUTCDay()]} ${MONTHS[m]} ${day}${y !== planYear ? `, ${y}` : ''}`;
+}
+function planAddDays(d, n) {
+  const [y, m, day] = d.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, day + n));
+  return dt.toISOString().slice(0, 10);
+}
+function planKindLabel(kind) { return (PLAN?.kinds?.[kind]?.label) || kind; }
+
+async function loadPlan() {
+  const el = document.getElementById('panel-planning');
+  try {
+    PLAN = await apiJson(`${API}?resource=plan&year=${planYear}`);
+  } catch (err) {
+    el.innerHTML = `<div class="reg-card"><p class="reg-error">${escapeHtml(err.message)}</p></div>`;
+    return;
+  }
+  renderPlan();
+}
+
+function planStoreWord(row) {
+  const t = row.projectType || row.productType || '';
+  const kind = PLAN.typeKinds[t] || row.kind;
+  if (kind === 'escape_room') return 'Early Release';
+  if (kind === 'puzzle_book') return 'Amazon';
+  if (t === 'Online Puzzle' || t === 'Interactive Mystery') return 'Shopify';
+  return 'Etsy';
+}
+
+function planRowHtml(r) {
+  const skipped = r.status === 'skipped';
+  // A skipped release keeps its date (struck through) as the record of what was
+  // decided against; the Patreon and Complete by lines no longer apply to it.
+  let when = skipped ? `<s>${planDay(r.date || r.releaseDate)}</s>` : r.date ? `<strong>${planDay(r.date)}</strong> <span class="reg-muted">${escapeHtml(planStoreWord(r))}</span>` : '<em>no date</em>';
+  if (skipped) { /* no dates to work toward */ }
+  else if (r.patreonDate) when += `<div class="reg-muted">Patreon ${planDay(r.patreonDate)}</div>`;
+  else if (r.kind === 'puzzle') when += '<div class="reg-muted">Etsy only (no Patreon)</div>';
+  else if (r.kind === 'mystery') when += '<div class="reg-muted">No Patreon early access</div>';
+  if (!skipped && !r.linked && r.idealDate && r.idealDate !== r.releaseDate) when += `<div class="reg-muted">Moved from ${planDay(r.idealDate)}</div>`;
+  if ((r.kind === 'puzzle' || r.kind === 'mystery') && r.date && !r.linked && !skipped) when += `<div class="reg-muted">Complete by ${planDay(planAddDays(r.date, -28))}</div>`;
+
+  const forCell = `${escapeHtml(r.label)}${r.holidayDate ? `<div class="reg-muted">${planDay(r.holidayDate)}</div>` : ''}`;
+  const kindCell = `${escapeHtml(planKindLabel(r.kind))}<div class="reg-muted">${escapeHtml(r.projectType || r.productType || '')}</div>`;
+  const proj = r.linked
+    ? `<a href="project-form.php?id=${r.projectID}"><strong>${escapeHtml(r.projectName)}</strong></a> <span class="reg-pill">${escapeHtml(r.projectStatus || '')}</span>`
+    : (r.workingName ? escapeHtml(r.workingName) : (skipped ? '' : '<span class="reg-muted">Name not set</span>'));
+  const notes = r.notes ? `<div class="reg-muted">${escapeHtml(r.notes)}</div>` : '';
+  const warn = r.warnings?.length ? `<ul class="reg-plan-warn">${r.warnings.map(w => `<li class="reg-warn-text">${escapeHtml(w)}</li>`).join('')}</ul>` : '';
+
+  let actions;
+  if (skipped) {
+    actions = `<button class="btn btn-secondary btn-sm" onclick="undoSkipPlan(${r.planID})">Undo skip</button>`;
+  } else if (r.linked) {
+    actions = `<a class="btn btn-secondary btn-sm" href="project-form.php?id=${r.projectID}">Open</a>
+      <button class="btn btn-secondary btn-sm" onclick="unlinkPlan(${r.planID})">Unlink</button>`;
+  } else {
+    actions = `<button class="btn btn-primary btn-sm" onclick="addPlanToTracker(${r.planID})">Add to Tracker</button>
+      <button class="btn btn-secondary btn-sm" onclick="linkPlanExisting(${r.planID})">Link existing</button>
+      <button class="btn btn-secondary btn-sm" onclick="editPlanRow(${r.planID})">Edit</button>
+      <button class="btn btn-secondary btn-sm" onclick="skipPlanRow(${r.planID})" title="Not doing this one in ${r.planYear}">Skip</button>
+      ${r.source === 'rule' ? '' : `<button class="btn btn-secondary btn-sm" onclick="removePlanRow(${r.planID})">Delete</button>`}`;
+  }
+  return `<tr class="${skipped ? 'reg-plan-skipped' : ''}"><td>${when}</td><td>${forCell}</td><td>${kindCell}</td>
+    <td>${skipped ? `<span class="reg-pill reg-plan-skip-pill">Skipped</span> <span class="reg-muted">Not doing this in ${r.planYear}</span><div>${proj}</div>` : proj}${notes}${warn}</td><td class="reg-actions reg-plan-actions">${actions}</td></tr>`;
+}
+
+// The holiday lineup (2027_Plan.md): every holiday needs an elimination puzzle, a
+// mystery, an escape room and a printable scavenger hunt. lib/release-plan.php decides what
+// covers each one; a missing one is what the plan still owes.
+const LINEUP_HEADS = { puzzle: 'Elimination puzzle', escape_room: 'Escape room', scavenger_hunt: 'Printable scavenger hunt' };
+const LINEUP_STATES = { have: 'Finished', tracker: 'In the tracker', planned: 'Planned', missing: 'Missing' };
+
+function planLineupHtml(built) {
+  const lineup = PLAN.lineup || [];
+  if (!lineup.length) return '';
+  const kinds = PLAN.lineupKinds;
+  const all = lineup.flatMap(h => kinds.map(k => h.cells[k]));
+  const missing = all.filter(c => c.state === 'missing');
+  const toAdd = missing.filter(c => !c.skipped).length;
+  const cellHtml = c => {
+    const items = c.items.map(i => {
+      const name = i.projectID
+        ? `<a href="project-form.php?id=${i.projectID}">${escapeHtml(i.name)}</a>`
+        : escapeHtml(i.name || '');
+      return `<div class="reg-muted">${[name, planDay(i.date)].filter(Boolean).join(' · ')}</div>`;
+    }).join('');
+    const label = c.state === 'missing' && c.skipped ? 'Skipped' : LINEUP_STATES[c.state];
+    return `<td><span class="reg-pill reg-lineup-${c.state}">${label}</span>${items}</td>`;
+  };
+  const note = !missing.length ? 'Every holiday has all four.'
+    : `<span class="reg-warn-text">${missing.length} missing.</span>` + (toAdd ? ` ${built ? 'Press <strong>Recheck dates</strong>' : `Press <strong>Build ${planYear} plan</strong>`} to add ${toAdd === 1 ? 'it' : 'them'}.` : '');
+  return `<h3 class="reg-plan-month">Holiday lineup: ${all.length - missing.length} of ${all.length} covered</h3>
+    <p class="reg-muted">${note} An online or a printable escape room counts; a scavenger hunt has to be a printable one. A product already in the tracker counts when its Season is set, so you can skip a planned one you don't need.</p>
+    <div class="reg-table-wrap"><table class="reg-table reg-lineup-table"><thead><tr><th>Holiday</th>${kinds.map(k => `<th>${escapeHtml(LINEUP_HEADS[k] || planKindLabel(k))}</th>`).join('')}</tr></thead>
+    <tbody>${lineup.map(h => `<tr><td><strong>${escapeHtml(h.label)}</strong></td>${kinds.map(k => cellHtml(h.cells[k])).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+// A planned type the registry doesn't have yet can't be given to a project.
+function planTypeHint() {
+  const t = PLAN.kinds.scavenger_hunt?.type;
+  return t && !PLAN.typeKinds[t]
+    ? `<p class="reg-warn-text">${escapeHtml(t)} is not a product type yet, so a planned one can't be added to the tracker. Run sql/079_scavenger_hunt_children.sql.</p>` : '';
+}
+
+function renderPlan() {
+  const el = document.getElementById('panel-planning');
+  const now = new Date().getFullYear();
+  const years = [...new Set([now, now + 1, now + 2, ...(PLAN.years || []), planYear])].sort();
+  const yearSel = `<label class="reg-muted" for="planYear">Year</label>
+    <select class="form-input form-select reg-inline-select" id="planYear">${years.map(y => `<option ${y === planYear ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+  if (!PLAN.ready) {
+    el.innerHTML = `<div class="reg-card"><div class="reg-card-head"><h2>Release plan</h2><div>${yearSel}</div></div>
+      <p class="reg-warn-text">${escapeHtml(PLAN.hint)} <a href="diagnostics.php">Open Diagnostics</a></p></div>`;
+    document.getElementById('planYear').addEventListener('change', e => { planYear = Number(e.target.value); loadPlan(); });
+    return;
+  }
+  const rows = PLAN.rows || [];
+  const built = rows.some(r => r.source === 'rule');
+  const byMonth = {};
+  rows.forEach(r => {
+    const d = r.firstDate || r.releaseDate;
+    const key = d && Number(d.slice(0, 4)) === planYear ? Number(d.slice(5, 7)) : (d && d < `${planYear}` ? 0 : 13);
+    (byMonth[key] = byMonth[key] || []).push(r);
+  });
+  const monthName = m => m === 0 ? `Before ${planYear}` : (m === 13 ? `After ${planYear}` : new Date(Date.UTC(planYear, m - 1, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }));
+  const live = rows.filter(r => r.status !== 'skipped');
+  const skippedCount = rows.length - live.length;
+  const linkedCount = live.filter(r => r.linked).length;
+  const warnCount = live.filter(r => r.warnings?.length).length;
+  const tables = Object.keys(byMonth).map(Number).sort((a, b) => a - b).map(m => `
+      <h3 class="reg-plan-month">${escapeHtml(monthName(m))}</h3>
+      <div class="reg-table-wrap"><table class="reg-table reg-plan-table"><thead><tr><th>Launch</th><th>For</th><th>Kind</th><th>Project</th><th></th></tr></thead>
+      <tbody>${byMonth[m].map(planRowHtml).join('')}</tbody></table></div>`).join('');
+  const existing = (PLAN.existing || []).filter(e => e.date.slice(0, 4) === String(planYear));
+  const existingHtml = existing.length ? `<details class="reg-plan-existing"><summary>${existing.length} project${existing.length === 1 ? '' : 's'} already launching in ${planYear} with no plan row</summary>
+      <p class="reg-muted">The plan works around their weeks. Use <strong>Link existing</strong> on a row to attach one.</p>
+      <ul>${existing.map(e => `<li>${planDay(e.date)}: <a href="project-form.php?id=${e.projectID}">${escapeHtml(e.label)}</a></li>`).join('')}</ul></details>` : '';
+
+  el.innerHTML = `<div class="reg-card"><div class="reg-card-head"><h2>Release plan</h2>
+      <div>${yearSel}
+        ${built ? `<button class="btn btn-secondary btn-sm" onclick="recheckPlan()">Recheck dates</button>`
+                : `<button class="btn btn-primary btn-sm" onclick="buildPlan()">Build ${planYear} plan</button>`}
+        <button class="btn btn-secondary btn-sm" onclick="editPlanRow(null)">+ Add release</button></div></div>
+    <p class="reg-muted">Every season gets a puzzle (Thursday, at least 7 days before the holiday) and a mystery (Tuesday, at least 14 days before).
+      Every holiday in the lineup also gets an escape room and a printable scavenger hunt (Wednesday), at least 14 days before, in the weeks the others leave free.
+      An escape room is planned as an online one (Saturday); use Edit to make it a printable one (Wednesday, like a scavenger hunt).
+      Puzzle books launch on Friday. One launch a week where possible: a clash moves the earlier holiday's launch a week earlier.
+      Patreon gets one elimination puzzle a month; months without one get an Anytime puzzle (Patreon 2nd Thursday, Etsy 3rd).
+      Seasons come from the Seasons &amp; Holidays tab.</p>
+    ${rows.length ? `<p class="reg-muted">${live.length} releases · ${linkedCount} in the tracker${skippedCount ? ` · ${skippedCount} skipped` : ''}${warnCount ? ` · <span class="reg-warn-text">${warnCount} with a warning</span>` : ''}</p>` : `<p class="reg-muted">No ${planYear} plan yet. <strong>Build ${planYear} plan</strong> fills it in from the seasons.</p>`}
+    ${planTypeHint()}
+    ${planLineupHtml(built)}
+    ${existingHtml}
+    ${tables}
+  </div>`;
+  document.getElementById('planYear').addEventListener('change', e => { planYear = Number(e.target.value); loadPlan(); });
+}
+
+function planRow(id) { return (PLAN.rows || []).find(r => r.planID === Number(id)); }
+
+async function buildPlan() {
+  try {
+    const r = await post('plan_build', { year: planYear });
+    showToast(`Built the ${planYear} plan: ${r.created} releases.` + (r.missingSeasons?.length ? ` No date for ${r.missingSeasons.join(', ')}: set them on Seasons & Holidays, then Recheck.` : ''), r.missingSeasons?.length ? 'warning' : 'success');
+    loadPlan();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function recheckPlan() {
+  let r;
+  try { r = await apiJson(`${API}?resource=plan-recheck&year=${planYear}`); } catch (e) { showToast(e.message, 'error'); return; }
+  if (!r.changes.length && !r.new.length) { showToast(`The ${planYear} plan already matches the seasons and rules.`, 'success'); return; }
+  const ch = r.changes.map(c => `<li><label class="reg-check"><input type="checkbox" class="plan-recheck" value="${c.planID}" checked>
+      ${escapeHtml(c.label)} ${escapeHtml(planKindLabel(c.kind))}: ${planDay(c.saved)} → <strong>${planDay(c.now)}</strong>
+      ${c.patreonSaved !== c.patreonNow ? (c.patreonNow ? ' · gets Patreon early access' : ' · becomes Etsy only') : ''}</label></li>`).join('');
+  const nw = r.new.map(n => `<li>${escapeHtml(n.label)} ${escapeHtml(planKindLabel(n.kind))}: ${planDay(n.releaseDate)}</li>`).join('');
+  openForm(`Recheck the ${planYear} plan`, [], {}, async () => {
+    const ids = [...document.querySelectorAll('.plan-recheck:checked')].map(x => Number(x.value));
+    const addNew = document.getElementById('planRecheckNew')?.checked || false;
+    const res = await post('plan_apply_recheck', { year: planYear, planIDs: ids, addNew });
+    showToast(`Applied ${res.updated} change${res.updated === 1 ? '' : 's'} to the plan.`, 'success');
+    loadPlan();
+  }, 'Apply');
+  document.getElementById('regModalBody').innerHTML = `<p class="reg-muted">What the rules give now, for rows not in the tracker yet. Rows already added keep their project's dates.</p>
+    ${ch ? `<ul class="reg-plan-recheck">${ch}</ul>` : ''}
+    ${nw ? `<p><label class="reg-check"><input type="checkbox" id="planRecheckNew" checked> Add the releases the plan doesn't have:</label></p><ul>${nw}</ul>` : ''}`;
+}
+
+function planTypeOptions(kind) {
+  const leaves = (R?.productTypes || []).filter(t => !t.isGroup).map(t => t.typeName);
+  const mine = leaves.filter(n => PLAN.typeKinds[n] === kind);
+  const rest = leaves.filter(n => PLAN.typeKinds[n] !== kind);
+  return [['', '— Not decided —'], ...mine.map(n => [n, n]), ...rest.map(n => [n, n])];
+}
+
+function editPlanRow(id) {
+  const r = id ? planRow(id) : { kind: 'puzzle', label: '', status: 'planned', patreonEarly: false };
+  const kinds = Object.entries(PLAN.kinds).map(([k, v]) => [k, v.label + (v.weekday ? ` (${PLAN.days[v.weekday]})` : '')]);
+  const seasons = ((R?.calendar || {})[planYear] || []).map(s => [s.label, s.label]);
+  openForm(id ? `Edit ${r.label} ${planKindLabel(r.kind)}` : `Add a ${planYear} release`, [
+    { name: 'kind', label: 'Kind', type: 'select', options: kinds },
+    id ? { name: 'label', label: 'For', hint: 'The season, holiday or occasion.' }
+       : { name: 'label', label: 'For', type: 'select', options: [['Anytime', 'Anytime'], ...seasons.filter(s => s[0] !== 'Anytime'), ['Other', 'Other (describe in Notes)']] },
+    { name: 'workingName', label: 'Working name', hint: 'Optional. Becomes the project name on Add to Tracker.' },
+    { name: 'productType', label: 'Type', type: 'select', options: planTypeOptions(r.kind) },
+    { name: 'releaseDate', label: 'Launch date', type: 'date', hint: 'Moved to the kind\'s release day on or before it, and a week earlier while that week already has a launch.' },
+    { name: 'patreonEarly', label: 'Patreon early access a week before', type: 'checkbox', show: v => PLAN.kinds[v.kind]?.patreon },
+    { name: 'notes', label: 'Notes', type: 'textarea', maxLength: 500 },
+  ], { ...r, releaseDate: r.releaseDate || '', patreonEarly: r.patreonEarly ? 1 : 0, productType: r.productType || '' }, async v => {
+    if (!v.releaseDate) throw new Error('A launch date is required.');
+    if (!v.label) throw new Error('Say what the release is for.');
+    const season = id ? null : ((R?.calendar || {})[planYear] || []).find(s => s.label === v.label);
+    const res = await post('plan_save', {
+      planID: id, year: planYear, ...v, status: r.status,
+      seasonKey: id ? undefined : (season ? season.key : null),
+      holidayDate: id ? undefined : (season ? season.peak : null),
+    });
+    const p = res.placed || {};
+    if (p.movedFrom) showToast(`Saved on ${planDay(p.date)}: the week of ${planDay(p.movedFrom)} already has ${p.clashWith}, so it moved to the first week before it with no launch.`, 'warning');
+    else if (p.snapped) showToast(`Saved on ${planDay(p.date)}, the ${planKindLabel(v.kind).toLowerCase()} release day.`, 'success');
+    else showToast('Saved.', 'success');
+    loadPlan();
+  });
+  // The kind and the type follow each other, so a row can't end up as one with
+  // the other's type (an online escape room row typed Printable Escape Room).
+  const kindEl = document.getElementById('rf_kind');
+  const typeEl = document.getElementById('rf_productType');
+  kindEl.addEventListener('change', () => {
+    if (PLAN.typeKinds[typeEl.value] === kindEl.value) return;
+    const want = PLAN.kinds[kindEl.value]?.type || '';
+    typeEl.innerHTML = planTypeOptions(kindEl.value).map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');
+    typeEl.value = PLAN.typeKinds[want] ? want : '';
+  });
+  typeEl.addEventListener('change', () => {
+    const k = PLAN.typeKinds[typeEl.value];
+    if (k && k !== 'other' && k !== kindEl.value) kindEl.value = k;
+  });
+}
+
+async function removePlanRow(id) {
+  const r = planRow(id);
+  if (!await askConfirm(`Delete the ${r.label} ${planKindLabel(r.kind)} from the plan? To keep a record that you decided against it, use Skip instead.`, { ok: 'Delete', danger: true })) return;
+  try { await post('plan_delete', { planID: id }); loadPlan(); } catch (e) { showToast(e.message, 'error'); }
+}
+
+// Skip = decided against it for THIS year. The row stays, marked Skipped, its
+// week is free for another launch, and Recheck never puts it back. Another
+// year's plan is its own set of rows, so it is not affected.
+function skipPlanRow(id) {
+  const r = planRow(id);
+  const what = `${r.label} ${planKindLabel(r.kind)}`;
+  openForm(`Skip the ${planYear} ${what}`, [
+    { name: 'notes', label: 'Reason or notes (optional)', type: 'textarea', maxLength: 500,
+      hint: `It stays on the ${planYear} plan marked Skipped, and Undo skip brings it back. Other years are not affected.` },
+  ], { notes: r.notes || '' }, async v => {
+    await post('plan_status', { planID: id, status: 'skipped', notes: v.notes });
+    showToast(`${what} skipped for ${planYear}.`, 'success');
+    loadPlan();
+  }, 'Skip');
+}
+
+async function undoSkipPlan(id) {
+  const r = planRow(id);
+  try {
+    await post('plan_status', { planID: id, status: 'planned' });
+    showToast(`${r.label} ${planKindLabel(r.kind)} is back on the ${planYear} plan.`, 'success');
+    loadPlan();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function unlinkPlan(id) {
+  const r = planRow(id);
+  if (!await askConfirm(`Unlink ${r.projectName} from the plan? The project is not changed; the row goes back to its planned dates.`)) return;
+  try { await post('plan_link', { planID: id, projectID: null }); loadPlan(); } catch (e) { showToast(e.message, 'error'); }
+}
+
+function linkPlanExisting(id) {
+  const r = planRow(id);
+  const list = (PLAN.linkable || []).slice().sort((a, b) => {
+    const sa = (a.season === r.seasonKey ? 0 : 1), sb = (b.season === r.seasonKey ? 0 : 1);
+    return sa - sb || String(a.projectName).localeCompare(String(b.projectName));
+  });
+  if (!list.length) { showToast('Every project is already linked to a plan row.', 'info'); return; }
+  openForm(`Link a project to ${r.label} ${planKindLabel(r.kind)}`, [
+    { name: 'projectID', label: 'Project', type: 'select', options: list.map(p => [p.projectID,
+      `${p.projectName}${p.productType ? ` · ${p.productType}` : ''}${p.releaseDate ? ` · ${p.releaseDate}` : ''}${p.season === r.seasonKey ? ' · same season' : ''}`]),
+      hint: 'Projects in the same season are listed first. The row then shows the project\'s own dates.' },
+  ], {}, async v => {
+    await post('plan_link', { planID: id, projectID: Number(v.projectID) });
+    showToast('Linked.', 'success');
+    loadPlan();
+  }, 'Link');
+}
+
+// ── Add to Tracker ───────────────────────────────────────────────────────────
+
+function planTypeRow(name) { return (R?.productTypes || []).find(t => t.typeName === name) || null; }
+function planPlatformSlug(id) { return (R?.platforms || []).find(p => Number(p.platformID) === Number(id))?.slug || ''; }
+
+function addPlanToTracker(id) {
+  const r = planRow(id);
+  const type = r.productType || PLAN.kinds[r.kind]?.type || '';
+  const channels = (R?.channels || []).filter(c => c.lifecycle !== 'dormant');
+  const defChannel = planTypeRow(type)?.defaultChannelID ?? '';
+  const isEscape = t => PLAN.typeKinds[t] === 'escape_room';
+  const name = r.workingName || '';
+  openForm(`Add ${r.label} ${planKindLabel(r.kind)} to the Tracker`, [
+    { name: 'projectName', label: 'Project name', required: true },
+    { name: 'slug', label: 'Slug', hint: 'Lowercase words and hyphens. Up to 27 characters (100 for an Online Puzzle or Interactive Mystery). Fills in from the name until you type in it.' },
+    { name: 'productType', label: 'Type', type: 'select', options: planTypeOptions(r.kind).filter(o => o[0] !== '' || !PLAN.typeKinds[type]).map(o => o[0] ? o : ['', '— Pick a type —']) },
+    { name: 'channelID', label: 'Product line', type: 'select', options: [['', '— None —'], ...channels.map(c => [c.channelID, c.name])] },
+    { name: 'releaseDate', label: 'Launch date', type: 'date', hint: 'The public launch: Etsy, or the type\'s own store (Shopify, Amazon, the website).' },
+    { name: 'patreonDate', label: 'Patreon early access', type: 'date', hint: 'Leave blank for no Patreon early access.', show: v => !isEscape(v.productType) && PLAN.typeKinds[v.productType] !== 'puzzle_book' },
+    { name: 'accessLiveDate', label: 'Access Live', type: 'date', hint: 'An escape room\'s full price starts a week after Early Release.', show: v => isEscape(v.productType) },
+  ], {
+    projectName: name, slug: trackerSlug(name, type), productType: type, channelID: defChannel,
+    releaseDate: r.releaseDate, patreonDate: r.patreonEarly ? planAddDays(r.releaseDate, -7) : '',
+    accessLiveDate: planAddDays(r.releaseDate, 7),
+  }, v => createFromPlan(r, v), 'Add');
+
+  // The slug follows the name (and the type's limit) until it is typed in.
+  const nameEl = document.getElementById('rf_projectName');
+  const slugEl = document.getElementById('rf_slug');
+  const typeEl = document.getElementById('rf_productType');
+  let slugTouched = false;
+  slugEl.addEventListener('input', () => { slugTouched = true; });
+  const follow = () => { if (!slugTouched) slugEl.value = trackerSlug(nameEl.value, typeEl.value); };
+  nameEl.addEventListener('input', follow);
+  typeEl.addEventListener('change', () => {
+    follow();
+    const ch = planTypeRow(typeEl.value)?.defaultChannelID;
+    if (ch) document.getElementById('rf_channelID').value = String(ch);
+  });
+  nameEl.focus();
+}
+
+async function createFromPlan(r, v) {
+  const { project, problems } = await createTrackerProject({ ...v, season: r.seasonKey || null }, {
+    kindOf: t => PLAN.typeKinds[t],
+    defaultsOf: t => planTypeRow(t)?.defaultPlatforms || [],
+    platforms: R?.platforms || [],
+    link: { label: 'linking it to the plan', run: pid => post('plan_link', { planID: r.planID, projectID: pid }) },
+  });
+  if (problems.length) showToast(`Created ${project.projectName}, but ${problems.join(' and ')} failed. Open the project to finish.`, 'warning');
+  else showToast(`Created ${project.projectName} in Backlog and linked it to the plan.`, 'success');
+  loadPlan();
 }
 
 // ── Tabs and start-up ─────────────────────────────────────────────────────────

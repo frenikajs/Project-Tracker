@@ -11,6 +11,8 @@
  * GET  ?resource=events-giveaways        the Events and Giveaways tabs
  * GET  ?resource=open-tasks&kind=&id=    an event's / giveaway's open Priorities tasks
  * GET  ?resource=giveaway-stats&id=      a giveaway's visits and entries (from frenikadevon)
+ * GET  ?resource=plan&year=              the Planning tab: the year's release plan (sql/074)
+ * GET  ?resource=plan-recheck&year=      what the release rules would give now
  * POST ?action=<name>                    the writes below (JSON body)
  *
  * Every registry write runs in one transaction that also bumps
@@ -25,6 +27,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../lib/registry.php';
 require_once __DIR__ . '/../lib/registry-seed.php';
 require_once __DIR__ . '/../lib/registry-feed.php';   // registrySetSeasonOrHolidayDate()
+require_once __DIR__ . '/../lib/release-plan.php';    // the Planning tab
 
 header('Content-Type: application/json');
 
@@ -329,6 +332,43 @@ try {
                 exit;
             }
             echo json_encode(['rows' => $rows]);
+            exit;
+        }
+
+        // The Planning tab (lib/release-plan.php). Without sql/074 it says so
+        // and the tab shows that instead of a plan.
+        if ($resource === 'plan' || $resource === 'plan-recheck') {
+            $year = (int)($_GET['year'] ?? 0);
+            if ($year < 2000 || $year > 2100) regFail(422, 'year must be a four-digit year.');
+            if (!releasePlanReady($pdo)) {
+                echo json_encode(['ready' => false, 'year' => $year,
+                    'hint' => 'The ReleasePlan table is missing - run sql/074_release_plan.sql (Diagnostics > Database).']);
+                exit;
+            }
+            if ($resource === 'plan-recheck') {
+                echo json_encode(['ok' => true, 'year' => $year] + releasePlanRecheck($pdo, $year));
+                exit;
+            }
+            $typeKinds = [];
+            foreach (registryProductTypes($pdo) as $t) {
+                if (!$t['isGroup']) $typeKinds[$t['typeName']] = releasePlanKindFor($t['typeName'], $t['parentName'] ?? null);
+            }
+            $years = array_map('intval', $pdo->query('SELECT DISTINCT planYear FROM ReleasePlan ORDER BY planYear')->fetchAll(PDO::FETCH_COLUMN));
+            $planRows = releasePlanRows($pdo, $year);
+            echo json_encode([
+                'ready'     => true,
+                'year'      => $year,
+                'years'     => $years,
+                'rows'      => $planRows,
+                'lineup'    => releasePlanLineup($pdo, $planRows),
+                'lineupKinds' => RELEASE_PLAN_LINEUP_KINDS,
+                'existing'  => releasePlanExisting($pdo, $year),
+                'linkable'  => releasePlanLinkable($pdo),
+                'kinds'     => RELEASE_PLAN_KINDS,
+                'days'      => RELEASE_PLAN_DAYS,
+                'typeKinds' => $typeKinds,
+                'today'     => date('Y-m-d'),
+            ]);
             exit;
         }
 
@@ -714,6 +754,105 @@ try {
                 return $n;
             });
             echo json_encode(['ok' => true, 'updated' => $done]);
+            exit;
+        }
+
+        // ── The Planning tab (sql/074, lib/release-plan.php) ─────────────────
+        case 'plan_build':
+        case 'plan_apply_recheck':
+        case 'plan_save':
+        case 'plan_delete':
+        case 'plan_status':
+        case 'plan_link': {
+            if (!releasePlanReady($pdo)) regFail(409, 'The ReleasePlan table is missing - run sql/074_release_plan.sql (Diagnostics > Database).');
+            if ($action === 'plan_build') {
+                $year = regInt($b, 'year') ?? regFail(422, 'year is required');
+                echo json_encode(['ok' => true] + releasePlanBuild($pdo, $year));
+                exit;
+            }
+            if ($action === 'plan_apply_recheck') {
+                $year = regInt($b, 'year') ?? regFail(422, 'year is required');
+                $ids = is_array($b['planIDs'] ?? null) ? $b['planIDs'] : [];
+                echo json_encode(['ok' => true] + releasePlanApplyRecheck($pdo, $year, $ids, !empty($b['addNew'])));
+                exit;
+            }
+            $planID = regInt($b, 'planID');
+            $old = $planID ? releasePlanRow($pdo, $planID) : null;
+            if ($planID && !$old) regFail(404, 'That plan row no longer exists. Reload the page.');
+
+            if ($action === 'plan_delete') {
+                if ($old['projectID'] !== null) regFail(409, 'Unlink the project first.');
+                if ($old['source'] === 'rule') {
+                    // A row the rules made comes back on Recheck if deleted, so it is skipped instead.
+                    $pdo->prepare("UPDATE ReleasePlan SET status = 'skipped' WHERE planID = ?")->execute([$planID]);
+                    echo json_encode(['ok' => true, 'skipped' => true]);
+                    exit;
+                }
+                $pdo->prepare('DELETE FROM ReleasePlan WHERE planID = ?')->execute([$planID]);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            // Skip ("not doing this one this year") and its undo. Only the status and
+            // the notes are written, so the dates come back exactly as they were.
+            if ($action === 'plan_status') {
+                if (!$old) regFail(422, 'planID is required');
+                $status = regEnum($b, 'status', ['planned', 'skipped'], null) ?? regFail(422, 'status is required');
+                if ($status === 'skipped' && $old['projectID'] !== null) regFail(409, 'This release has a project. Unlink it first, then skip.');
+                $notes = array_key_exists('notes', $b) ? regStr($b, 'notes', 500) : $old['notes'];
+                $pdo->prepare('UPDATE ReleasePlan SET status = ?, notes = ? WHERE planID = ?')->execute([$status, $notes, $planID]);
+                echo json_encode(['ok' => true, 'status' => $status]);
+                exit;
+            }
+
+            if ($action === 'plan_link') {
+                if (!$old) regFail(422, 'planID is required');
+                $pid = regInt($b, 'projectID');
+                if ($pid !== null) {
+                    if (!regRow($pdo, 'Projects', 'projectID', $pid)) regFail(404, 'That project no longer exists.');
+                    $s = $pdo->prepare('SELECT planID, label, kind, planYear FROM ReleasePlan WHERE projectID = ? AND planID <> ?');
+                    $s->execute([$pid, $planID]);
+                    if ($other = $s->fetch()) {
+                        regFail(409, "That project is already linked to the {$other['planYear']} {$other['label']} " . (RELEASE_PLAN_KINDS[$other['kind']]['label'] ?? '') . ' row.');
+                    }
+                }
+                $pdo->prepare('UPDATE ReleasePlan SET projectID = ? WHERE planID = ?')->execute([$pid, $planID]);
+                echo json_encode(['ok' => true, 'projectID' => $pid]);
+                exit;
+            }
+
+            // plan_save: a new row (added by hand) or an edit.
+            $kind = regEnum($b, 'kind', array_keys(RELEASE_PLAN_KINDS), $old['kind'] ?? null) ?? regFail(422, 'Pick what kind of release this is.');
+            $year = $old ? (int)$old['planYear'] : (regInt($b, 'year') ?? regFail(422, 'year is required'));
+            $label = regStr($b, 'label', 100) ?? ($old['label'] ?? null) ?? regFail(422, 'Say what the release is for (a season, a holiday or Anytime).');
+            $want = regDate(regStr($b, 'releaseDate', 10), 'Release date') ?? ($old['releaseDate'] ?? null) ?? regFail(422, 'A release date is required.');
+            $placed = ['date' => $want, 'movedFrom' => null, 'snapped' => false, 'clashWith' => null];
+            if (!$old || $want !== $old['releaseDate'] || $kind !== $old['kind']) {
+                $placed = releasePlanPlace($pdo, $year, $kind, $want, $planID);
+            }
+            $patreon = RELEASE_PLAN_KINDS[$kind]['patreon'] && !empty($b['patreonEarly']) ? 1 : 0;
+            $fields = [
+                'kind'        => $kind,
+                'label'       => $label,
+                'workingName' => regStr($b, 'workingName', 150),
+                'productType' => regStr($b, 'productType', 50),
+                'releaseDate' => $placed['date'],
+                'patreonEarly'=> $patreon,
+                'status'      => regEnum($b, 'status', ['planned', 'skipped'], 'planned'),
+                'notes'       => regStr($b, 'notes', 500),
+            ];
+            if ($old) {
+                $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($fields)));
+                $pdo->prepare("UPDATE ReleasePlan SET $sets WHERE planID = ?")->execute([...array_values($fields), $planID]);
+            } else {
+                $fields += ['planYear' => $year, 'source' => 'added', 'seasonKey' => regStr($b, 'seasonKey', 50),
+                            'holidayDate' => regDate(regStr($b, 'holidayDate', 10), 'Holiday date'), 'idealDate' => $placed['movedFrom'] ? $want : null];
+                $cols = implode(', ', array_keys($fields));
+                $pdo->prepare("INSERT INTO ReleasePlan ($cols) VALUES (" . implode(', ', array_fill(0, count($fields), '?')) . ')')
+                    ->execute(array_values($fields));
+                $planID = (int)$pdo->lastInsertId();
+            }
+            echo json_encode(['ok' => true, 'planID' => $planID, 'placed' => $placed]);
             exit;
         }
 

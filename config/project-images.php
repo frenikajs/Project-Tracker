@@ -19,8 +19,9 @@
 // Config vs. lib split like config/utm.php ↔ lib/utm.php: the sizes are here,
 // the image work is in lib/project-images.php.
 //
-// Adding a size is an edit to this list and nothing else; existing projects get
-// it the next time their image is uploaded. Changing a size means re-uploading
+// Adding a size is an edit to this list and nothing else; existing images get
+// it cut from their stored original the next time the form loads the image
+// (projectImageInfo() in lib/project-images.php). Changing a size means re-uploading
 // the images that use it.
 // ============================================================================
 
@@ -41,8 +42,8 @@ const PROJECT_IMAGE_FOCUS_Y = 0.15;
 const PROJECT_IMAGE_QUALITY = 88;
 
 // After every upload the original and each size are also saved to this
-// subfolder of the project's Dropbox folder (lib/dropbox.php), created when it
-// is missing. Dropbox paths ignore case, so an existing "images" folder is used.
+// subfolder of the project's Dropbox folder (lib/dropbox.php). Created
+// when it is missing. Dropbox paths ignore case, so an existing "images" folder is used.
 const PROJECT_IMAGE_DROPBOX_FOLDER = 'Images';
 
 // key => width, height, what the form calls it, and where it is used.
@@ -63,4 +64,7 @@ const PROJECT_IMAGE_VARIANTS = [
     // 1600 wide its full-width post image, so the blog cuts its other sizes
     // from this one without upscaling. Pinned to the top like `share`.
     'blog'     => ['w' => 1600, 'h' => 1000, 'label' => 'Blog featured 16:10', 'usedOn' => 'Blog post featured image', 'focusY' => 0.0],
+    // A Pinterest pin. 2:3 at 1000x1500 is Pinterest's recommended pin size;
+    // taller pins get cut off in the feed. Saved to Dropbox with the rest.
+    'pinterest' => ['w' => 1000, 'h' => 1500, 'label' => 'Pinterest 2:3', 'usedOn' => 'Pinterest pins'],
 ];

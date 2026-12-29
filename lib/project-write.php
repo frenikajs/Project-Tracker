@@ -31,6 +31,7 @@ require_once __DIR__ . '/project-dates.php';          // shiftProjectDates() / s
 require_once __DIR__ . '/puzzle-vault.php';           // puzzleVaultComplete()
 require_once __DIR__ . '/reveal.php';                 // revealDodState()
 require_once __DIR__ . '/blog-link.php';              // blogSyncProject()
+require_once __DIR__ . '/launch-posts.php';           // launchPostsMove()
 require_once __DIR__ . '/registry.php';               // registryLoadDodProfiles(), isOffEtsyType()
 
 // Kanban WIP limit: at most this many projects may sit in "In Progress" at once,
@@ -57,6 +58,51 @@ const KANBAN_STATUSES = ['Icebox', 'Backlog', 'Next', 'In Progress', 'Review', '
 const CHANGED_BY_ADMIN     = 'admin';       // a form save or a board drag
 const CHANGED_BY_AI        = 'AI';          // an MCP write tool
 const CHANGED_BY_AI_FORCED = 'AI-forced';   // an MCP move that bypassed the gate
+const CHANGED_BY_ADMIN_FORCED = 'admin-forced'; // the form's Archive: Done without the DoD
+
+// ── Archive now (sql/070) ────────────────────────────────────────────────────
+// Projects.archivedAt takes a Done card off the grid and board at once (the
+// form's Archive option). Set by that save, cleared whenever the card leaves
+// Done. Probed, so a database without sql/070 just skips it.
+function projectSetArchived(PDO $pdo, int $projectId, bool $archived): void {
+    if (!schemaHasColumn($pdo, 'Projects', 'archivedAt')) return;
+    if ($archived) {
+        $pdo->prepare('UPDATE Projects SET archivedAt = COALESCE(archivedAt, ?) WHERE projectID = ?')
+            ->execute([date('Y-m-d H:i:s'), $projectId]);
+    } else {
+        $pdo->prepare('UPDATE Projects SET archivedAt = NULL WHERE projectID = ? AND archivedAt IS NOT NULL')
+            ->execute([$projectId]);
+    }
+}
+
+/**
+ * Archive closes the project's plan: every INCOMPLETE action item in the
+ * Priorities DB whose category is the project's name (the same match
+ * api/project-action-items.php uses) is marked complete, with checkedBy
+ * 'Project Tracker (archived)' where that column exists. Several names may be
+ * passed (a save that renames the project and archives it at once).
+ * Best-effort, like shiftActionItemDueDates(): never throws; returns
+ * ['completed' => n, 'warning' => ?string].
+ */
+function completeProjectActionItems(array $projectNames): array {
+    $names = array_values(array_unique(array_filter(array_map(fn($n) => trim((string) $n), $projectNames))));
+    if (!$names) return ['completed' => 0, 'warning' => null];
+    try {
+        $p = linkedDb('priorities');
+        $hasChecked = (bool) $p->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Priorities' AND COLUMN_NAME = 'checkedBy'")->fetchColumn();
+        $in  = implode(',', array_fill(0, count($names), '?'));
+        $upd = $p->prepare('UPDATE Priorities p JOIN Categories c ON c.categoryID = p.categoryID
+                               SET p.isCompleted = 1' . ($hasChecked ? ", p.checkedBy = 'Project Tracker (archived)'" : '') . "
+                             WHERE c.category IN ($in) AND p.isCompleted = 0");
+        $upd->execute($names);
+        return ['completed' => $upd->rowCount(), 'warning' => null];
+    } catch (Throwable $e) {
+        error_log('completeProjectActionItems: ' . $e->getMessage());
+        return ['completed' => 0, 'warning' => 'Archived, but the action items in Priorities could not be marked done: '
+            . (linkedDbConfigured('priorities') ? 'the Priorities database could not be reached.' : 'config/db.php has no Priorities settings.')];
+    }
+}
 
 // ── WIP ──────────────────────────────────────────────────────────────────────
 
@@ -208,12 +254,8 @@ function projectDodMissing(PDO $pdo, int $projectId, string $target, array $proj
         require_once __DIR__ . '/puzzle-desk.php';
         $ctx += deskDodContext($pdo, $projectId);
     }
-    // Same arrangement for a Printable Mystery's Reveal mystery: asked only for
-    // that type, and an answer of null (not reachable) is left out.
-    if (isRevealType($details['productType'] ?? null)) {
-        $reveal = revealDodState($pdo, $projectId);
-        if ($reveal !== null) $ctx['reveal'] = $reveal;
-    }
+    // Reveal is an optional add-on for a Printable Mystery and never part of
+    // the Definition of Done, so Reveal's database is not asked here.
 
     return dodMissing($target, $projectFields, $details, $ctx);
 }
@@ -273,6 +315,14 @@ function rescheduleProjectPlan(PDO $pdo, int $projectId, string $projectName, ar
         $reschedule['warnings'][] = 'The blog post could not be rescheduled: ' . $blog['error'];
     } elseif ($blog['moved']) {
         $reschedule['blogPostMoved'] = $blog['post']['publishAt'] ?? true;
+    }
+
+    // The Instagram launch posts already scheduled in the Content app. Never
+    // throws either, and a project with none scheduled is one query.
+    $launch = launchPostsMove($pdo, $projectId);
+    array_push($reschedule['warnings'], ...$launch['warnings']);
+    if ($launch['moved'] || $launch['warnings']) {
+        $reschedule['launchPosts'] = ['moved' => $launch['moved'], 'warnings' => $launch['warnings']];
     }
     return $reschedule;
 }
@@ -548,6 +598,7 @@ function writeMoveStatus(PDO $pdo, string $query, string $status, bool $force = 
         $pdo->prepare('UPDATE Projects SET status = ?, statusChangedAt = ?, lastUpdated = ? WHERE projectID = ?')
             ->execute([$status, $now, $now, $id]);
         logStatusChange($pdo, $id, $oldStatus, $status, $now, $changedBy);
+        if ($status !== 'Done') projectSetArchived($pdo, $id, false);
     } catch (PDOException $e) {
         return ['ok' => false, 'error' => 'Failed to move the project: ' . errorDetail($e)];
     }

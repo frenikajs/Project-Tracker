@@ -157,7 +157,15 @@ const SEED_TYPES = [
     ['Elimination Puzzle', 'Puzzle', 'early_access', 'catalog', 'elimination_puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['etsy', 'launch'], ['puzzle-shelf', 'launch']], null],
     // Online Puzzle sells on Shopify, never Etsy (Etsy doesn't allow selling access codes; sql/064).
     ['Online Puzzle', 'Puzzle', 'early_access', 'catalog', 'puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['shopify', 'launch'], ['puzzle-desk', 'launch']], null],
-    ['Escape Room', null, 'teaser_only', 'catalog', 'escape_room', 'simply-creative-escapes', [['own-website', 'launch']], null],
+    // Combo Puzzle: the printable + its Puzzle Desk case, on Etsy and Shopify (sql/073).
+    ['Combo Puzzle', 'Puzzle', 'early_access', 'catalog', 'elimination_puzzle', 'simply-creative-puzzles', [['patreon', 'early_access'], ['etsy', 'launch'], ['shopify', 'launch'], ['puzzle-desk', 'launch']], null],
+    // Escape Room and Book are parents (made by sql/031 and below); a project is one of their children (sql/078).
+    ['Online Escape Room', 'Escape Room', 'teaser_only', 'catalog', 'escape_room', 'simply-creative-escapes', [['own-website', 'launch']], null],
+    ['Printable Escape Room', 'Escape Room', 'teaser_only', 'catalog', 'standard', 'simply-creative-escapes', [], null],   // stores: not decided yet
+    // Scavenger Hunt is a parent too (sql/077, sql/079). The printable one is the yearly plan's, one per holiday.
+    ['Scavenger Hunt', null, 'teaser_only', 'catalog', null, 'simply-creative-games', [['etsy', 'launch']], null],
+    ['Online Scavenger Hunt', 'Scavenger Hunt', 'teaser_only', 'catalog', 'standard', 'simply-creative-games', [], null],   // stores: not decided yet
+    ['Printable Scavenger Hunt', 'Scavenger Hunt', 'teaser_only', 'catalog', 'standard', 'simply-creative-games', [['etsy', 'launch']], null],
     ['Stickers', 'Printables', 'teaser_only', 'catalog', 'printable', 'simply-business-support-services', [['etsy', 'launch']], null],
     ['Trackers', 'Printables', 'teaser_only', 'catalog', 'printable', 'simply-business-support-services', [['etsy', 'launch']], null],
     ['Journal', 'Printables', 'teaser_only', 'catalog', 'printable', 'simply-business-support-services', [['etsy', 'launch']], null],
@@ -166,6 +174,7 @@ const SEED_TYPES = [
     ['Calculator', null, 'teaser_only', 'recurring', 'own_site', 'makers-profit-calculator', [['own-website', 'launch']], 60],
     ['Licence', null, 'teaser_only', 'recurring', 'own_site', 'simply-creative-escapes', [['own-website', 'launch']], 61],
     ['Book', null, 'teaser_only', 'catalog', null, 'books-and-journals', [['amazon-kdp', 'launch'], ['shopify', 'sale'], ['popup', 'sale']], 62],
+    ['Puzzle Book', 'Book', 'teaser_only', 'catalog', 'standard', 'simply-creative-puzzles', [['amazon-kdp', 'launch'], ['shopify', 'sale'], ['popup', 'sale']], null],
     ['Art Piece', null, 'teaser_only', 'catalog', null, 'simply-art-and-designs-art', [['shopify', 'launch'], ['popup', 'sale']], 63],
     ['Mindful Printable', null, 'teaser_only', 'catalog', 'standard', 'colorfully-mindful', [['etsy', 'launch']], 64],
     ['Service', null, 'none', 'high_ticket', null, 'simply-business-support-services', [['own-website', 'sale']], 65],

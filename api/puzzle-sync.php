@@ -60,7 +60,7 @@ if (!isPuzzleType($productType)) {
 // An Online Puzzle is played on the Puzzle Desk and never seeded into the
 // vault from here: the Desk admin makes the row for its code when the case is
 // authored there.
-if (isDeskType($productType)) {
+if (isDeskOnlyType($productType)) {
     echo json_encode(['synced' => false, 'reason' => 'an Online Puzzle goes on the Puzzle Desk, not the vault']);
     exit;
 }

@@ -109,14 +109,14 @@ adding:
 
 | Choice | What you get |
 |---|---|
-| Plain link | `…/go/link/summer-sale` — untagged. For a bio, or print, where there is nothing to attribute. |
+| Plain link | `…/go/summer-sale` — untagged. For a bio, or print, where there is nothing to attribute. |
 | A platform | The same link with that platform's `utm_source`. Post it there and the click is attributed. |
 
 **Copy All Shown** copies every link matching the current search, in the selected platform — which
 is how you get one platform's worth of links for a scheduled batch of posts.
 
-The 🎯 on a row opens all eight variants (plain + seven platforms) with individual Copy buttons,
-for when one link is going to several places at once.
+The 🎯 on a row opens every variant (plain, plus one per platform), each with its own Copy button
+and a **▦ QR code** to download, for when one link is going to several places at once or into print.
 
 ### Editing
 

@@ -15,7 +15,7 @@ if (-not $key -or -not $secret) { Write-Host 'Both the app key and the app secre
 
 Write-Host ''
 Write-Host 'Opening Dropbox in your browser. Click Allow, then copy the code it shows.'
-Start-Process "https://www.dropbox.com/oauth2/authorize?client_id=$key&response_type=code&token_access_type=offline"
+Start-Process "https://www.dropbox.com/oauth2/authorize?client_id=$key&response_type=code&token_access_type=offline&scope=files.content.write%20files.content.read%20files.metadata.read%20sharing.read"
 Write-Host ''
 $code = (Read-Host 'Paste the code here').Trim()
 if (-not $code) { Write-Host 'No code was pasted.' -ForegroundColor Red; exit 1 }
@@ -48,4 +48,4 @@ Write-Host "define('DROPBOX_APP_KEY',       '$key');"
 Write-Host "define('DROPBOX_APP_SECRET',    '$secret');"
 Write-Host "define('DROPBOX_REFRESH_TOKEN', '$($answer.refresh_token)');"
 Write-Host ''
-Write-Host 'Keep them private: together they can write to your whole Dropbox.'
+Write-Host 'Keep them private: together they can read and write your whole Dropbox.'

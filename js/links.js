@@ -523,7 +523,7 @@ async function deleteLink() {
 
   // Said plainly: there is no undo, and the damage is out in the world rather
   // than in this database.
-  if (!confirm(`Delete "${name}"?\n\nEvery copy of its short link already posted will stop working.`)) {
+  if (!await askConfirm(`Delete "${name}"?\n\nEvery copy of its short link already posted will stop working.`, { ok: 'Delete', danger: true })) {
     return;
   }
 
@@ -579,8 +579,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('saveLinkBtn').addEventListener('click', saveLink);
   document.getElementById('deleteLinkBtn').addEventListener('click', deleteLink);
 
-  document.getElementById('unlockSlugBtn').addEventListener('click', () => {
-    if (!confirm('Changing the slug changes the link itself.\n\nEvery copy of the old one already posted will stop working. Continue?')) {
+  document.getElementById('unlockSlugBtn').addEventListener('click', async () => {
+    if (!await askConfirm('Changing the slug changes the link itself.\n\nEvery copy of the old one already posted will stop working. Continue?')) {
       return;
     }
     slugUnlocked = true;

@@ -9,6 +9,7 @@ requireAuthRedirect();
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?= csrfMetaTag() ?>
   <script src="js/csrf.js?v=<?= filemtime(__DIR__ . '/js/csrf.js') ?>"></script>
+  <script src="js/confirm-dialog.js?v=<?= filemtime(__DIR__ . '/js/confirm-dialog.js') ?>"></script>
   <title>Registry — Project Tracker</title>
   <link rel="stylesheet" href="css/styles.css?v=<?= filemtime(__DIR__ . '/css/styles.css') ?>">
 </head>
@@ -40,6 +41,7 @@ requireAuthRedirect();
         <button class="reg-tab" role="tab" data-tab="seasons">Seasons &amp; Holidays</button>
         <button class="reg-tab" role="tab" data-tab="events">Events</button>
         <button class="reg-tab" role="tab" data-tab="giveaways">Giveaways</button>
+        <button class="reg-tab" role="tab" data-tab="planning">Planning</button>
         <button class="reg-tab" role="tab" data-tab="health">Health <span class="reg-count" id="regHealthCount"></span></button>
       </nav>
 
@@ -55,6 +57,7 @@ requireAuthRedirect();
       <section class="reg-panel" id="panel-seasons" role="tabpanel" hidden></section>
       <section class="reg-panel" id="panel-events" role="tabpanel" hidden></section>
       <section class="reg-panel" id="panel-giveaways" role="tabpanel" hidden></section>
+      <section class="reg-panel" id="panel-planning" role="tabpanel" hidden></section>
       <section class="reg-panel" id="panel-health" role="tabpanel" hidden></section>
     </div>
   </main>
@@ -78,6 +81,7 @@ requireAuthRedirect();
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="js/create-project.js?v=<?= filemtime(__DIR__ . '/js/create-project.js') ?>"></script>
   <script src="js/registry.js?v=<?= filemtime(__DIR__ . '/js/registry.js') ?>"></script>
 </body>
 </html>

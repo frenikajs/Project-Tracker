@@ -2,15 +2,19 @@
 require_once __DIR__ . '/../config/auth_check.php';
 requireAuth();
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/puzzle-vault.php';   // mysteryStore(), MYSTERY_STORE_NEED
 require_once __DIR__ . '/../lib/schema.php';   // schemaHasColumn()
 
 header('Content-Type: application/json');
 
-// ── /api/mystery-shelf.php — put a mystery on (or take it off) /mystery ──────
+// ── /api/mystery-shelf.php — list a non-mystery type on /mystery ─────────────
 //
 //   POST {projectId: 12, on: true|false}
 //
-// The mystery types' counterpart of the Puzzle Shelf's + (api/puzzle-listing.php).
+// The four mystery types need none of this: every Save lists them
+// (api/site-sync.php, 2026-12-28). This is the + for a Simply Creative Games
+// project of ANOTHER type (SHELF_PRODUCT_LINES in config/registry.php), which a
+// Save must not list until someone chooses to.
 // It only flips Details.mysteryShelf (sql/038); the client then calls
 // api/site-sync.php, which is what actually publishes the flag to frenikadevon,
 // exactly as a Save would. NOT best-effort: the button was clicked and is being
@@ -35,7 +39,7 @@ try {
     }
 
     $stmt = $pdo->prepare(
-        'SELECT p.projectID, p.slug, d.projectID AS detailsID, d.listing, d.blurb, d.freeOn
+        'SELECT d.*, p.projectID, p.slug, d.projectID AS detailsID
            FROM Projects p
            LEFT JOIN Details d ON d.projectID = p.projectID
           WHERE p.projectID = ?'
@@ -49,7 +53,7 @@ try {
         // The same three things api/site-sync.php needs before it publishes.
         $needs = [];
         if (!preg_match('/^[a-z0-9-]+$/', strtolower(trim((string) $project['slug'])))) $needs[] = 'a slug';
-        if (($project['freeOn'] ?? '') === '' && trim((string) $project['listing']) === '') $needs[] = 'the Etsy Listing';
+        if (($project['freeOn'] ?? '') === '' && mysteryStore($project) === '') $needs[] = MYSTERY_STORE_NEED;
         if (trim((string) $project['blurb']) === '') $needs[] = 'the Blurb';
         if ($needs) shelfOut(['error' => 'Add ' . implode(', ', $needs) . ' and save first.', 'needs' => $needs], 422);
     }

@@ -44,9 +44,11 @@ function kanbanOrder(?string $status): int {
 
 // The print-and-solve puzzle types. 'Elimination Puzzle' is what the puzzle
 // skill assigns; 'Online Puzzle' is the original name, kept so already-imported
-// projects behave the same. This is the AUTHORITATIVE copy — api/puzzle-sync.php
-// requires this file for it, and js/main.js / js/dod.js mirror it client-side.
-const PUZZLE_TYPES = ['Elimination Puzzle', 'Online Puzzle'];
+// projects behave the same. 'Combo Puzzle' (2026-12-04) is the printable
+// elimination puzzle AND its Puzzle Desk case, sold together. This is the
+// AUTHORITATIVE copy — api/puzzle-sync.php requires this file for it, and
+// js/main.js / js/dod.js mirror it client-side.
+const PUZZLE_TYPES = ['Elimination Puzzle', 'Online Puzzle', 'Combo Puzzle'];
 
 // Is $type one of the puzzle types? Case-insensitive, because Details.productType
 // is free text (no FK to ProductTypes) and imports set it by name.
@@ -60,8 +62,9 @@ function isPuzzleType(?string $type): bool {
 // The elimination puzzles specifically — the print-and-solve "cross off the
 // suspects" ones. A narrower list than PUZZLE_TYPES above, because the
 // Elimination Type badge (`suspect` / `code`) describes how THAT puzzle is
-// solved and means nothing on an Online Puzzle.
-const ELIMINATION_PUZZLE_TYPES = ['Elimination Puzzle'];
+// solved and means nothing on an Online Puzzle. A Combo Puzzle's printable half
+// IS an elimination puzzle (Vault page, Patreon date, difficulty), so it is here.
+const ELIMINATION_PUZZLE_TYPES = ['Elimination Puzzle', 'Combo Puzzle'];
 
 function isEliminationPuzzleType(?string $type): bool {
     foreach (ELIMINATION_PUZZLE_TYPES as $t) {
@@ -75,13 +78,37 @@ function isEliminationPuzzleType(?string $type): bool {
 // the Desk admin and listed there by the Desk row's + (lib/puzzle-desk.php,
 // SPEC_PuzzleDesk.md §13). Its shelf is the Desk, never /puzzles. Mirrored in
 // js/dod.js, js/main.js and js/project-form.js — change all four together.
-const DESK_TYPES = ['Online Puzzle'];
+const DESK_TYPES = ['Online Puzzle', 'Combo Puzzle'];
 
 function isDeskType(?string $type): bool {
     foreach (DESK_TYPES as $t) {
         if (strcasecmp(trim((string)$type), $t) === 0) return true;
     }
     return false;
+}
+
+// THE COMBO PUZZLE (2026-12-04): a printable elimination puzzle (its Puzzle
+// Vault page: hints, answer check) and the same case played on the Puzzle Desk,
+// sold together on Etsy, Shopify and Patreon. It is on the Desk AND in the
+// Vault, so it carries TWO codes: Details.accessCode is the Vault puzzle's code
+// (every Vault path reads it, unchanged) and Details.deskCode (sql/073) is the
+// Desk case's code — the Desk admin makes its own Vault row for that code and
+// refuses one that belongs to a printable puzzle, so the two can never share.
+// Mirrored in js/dod.js and js/main.js.
+const COMBO_PUZZLE_TYPES = ['Combo Puzzle'];
+
+function isComboPuzzleType(?string $type): bool {
+    foreach (COMBO_PUZZLE_TYPES as $t) {
+        if (strcasecmp(trim((string)$type), $t) === 0) return true;
+    }
+    return false;
+}
+
+// Played on the Desk and NEVER in the Puzzle Vault: the Online Puzzle. Every
+// "not in the vault" rule asks this, not isDeskType(), so a Combo Puzzle keeps
+// its Vault puzzle.
+function isDeskOnlyType(?string $type): bool {
+    return isDeskType($type) && !isComboPuzzleType($type);
 }
 
 // The type a Details row falls back on when none was sent. Renamed from
@@ -98,6 +125,12 @@ const DEFAULT_PRODUCT_TYPE = 'Online Mystery';
 // in api/details.php and `completionCode` beside it.
 const PRODUCT_TYPE_ALIASES = [
     'online sequence' => 'Online Mystery',
+    // Became PARENT types in Dec 2026: every room made before the split is an
+    // online one, the scavenger hunts on the yearly plan are printable ones, and
+    // the escaperoom and puzzlebook skills still send the old names.
+    'escape room'     => 'Online Escape Room',
+    'book'            => 'Puzzle Book',
+    'scavenger hunt'  => 'Printable Scavenger Hunt',
 ];
 
 /** The current name for a type, resolving a rename. '' yields the default. */
@@ -131,8 +164,8 @@ function isMysteryType(?string $type): bool {
 
 // The types linked to a mystery in REVEAL (reveal.frenikadevon.com), matched by
 // slug, whose Access Code is that mystery's host unlock code (config/reveal.php).
-// Reveal's own "custom" mysteries are not tracked here. They owe a Reveal
-// mystery before Review and a LIVE one before Done; see `reveal` in $ctx below.
+// Reveal's own "custom" mysteries are not tracked here. Reveal is an optional
+// add-on: it is never part of the Definition of Done (2026-11-30).
 // Mirrored in js/dod.js.
 const REVEAL_TYPES = ['Printable Mystery'];
 
@@ -151,7 +184,12 @@ function isRevealType(?string $type): bool {
 // their OWN Review rules (dodEscapeRoomReviewMissing() below) rather than a
 // string of exemptions threaded through everyone else's. Mirrored in js/dod.js.
 // Full criteria: docs/DOD-Escape-Room.md.
-const ESCAPE_ROOM_TYPES = ['Escape Room'];
+//
+// These are the ONLINE rooms. 'Escape Room' is now the parent of Online Escape
+// Room and Printable Escape Room (2026-12-27) and stays here for rows that still
+// hold it. A PRINTABLE Escape Room is not one of these: it is a printed kit with
+// no Room #, beta or Access Live, graded by the standard profile.
+const ESCAPE_ROOM_TYPES = ['Online Escape Room', 'Escape Room'];
 
 function isEscapeRoomType(?string $type): bool {
     foreach (ESCAPE_ROOM_TYPES as $t) {
@@ -201,7 +239,8 @@ function isDigitalType(?string $type): bool {
     return false;
 }
 
-// The puzzle books (2026-11-15): a project of type Book is a card on the Puzzle
+// The puzzle books (2026-11-15): a project of type Puzzle Book (a child of the
+// parent type Book since Dec 2026; 'Book' is the name it had before) is a card on the Puzzle
 // Book Shelf, the "Puzzle Books" section of frenikadevon.com/puzzles, the way an
 // elimination puzzle is a card on the Puzzle Shelf. So its landing page is
 // pinned to that section (puzzleLandingPageFor() in config/puzzle-vault.php),
@@ -209,7 +248,7 @@ function isDigitalType(?string $type): bool {
 // Access Code, Sequence Link, Expansion Pack or Host Pack (the form hides them
 // while empty). Of those only the Special Page is ever a DoD row, so
 // dodReviewMissing() drops it for a book. Matched by name; mirrored in js/dod.js.
-const PUZZLE_BOOK_TYPES = ['Book'];
+const PUZZLE_BOOK_TYPES = ['Puzzle Book', 'Book'];
 
 function isPuzzleBookType(?string $type): bool {
     foreach (PUZZLE_BOOK_TYPES as $t) {
@@ -558,6 +597,11 @@ function dodReviewMissingRules(array $p, ?array $d, array $ctx = []): array {
     // lib/puzzle-desk.php) as the same tri-state as `puzzleVault`: true,
     // false, or absent = not asked, which never blocks.
     if (isDeskType($d['productType'] ?? null)) {
+        // A Combo Puzzle finds its case by its own Desk Code (sql/073). Asked
+        // only where the column was read (projectDodMissing()'s SELECT *), so
+        // a query that doesn't select it, or a database before 073, never blocks.
+        if (isComboPuzzleType($d['productType'] ?? null) && array_key_exists('deskCode', $d)
+            && !dodHas($d['deskCode'] ?? null)) $missing[] = 'Desk code';
         if (array_key_exists('deskCase', $ctx) && $ctx['deskCase'] === false) $missing[] = 'Playable case';
         if (array_key_exists('deskCard', $ctx) && $ctx['deskCard'] === false) $missing[] = 'Card art & tagline';
     }
@@ -600,14 +644,8 @@ function dodReviewMissingRules(array $p, ?array $d, array $ctx = []): array {
         }
     }
 
-    // A PRINTABLE MYSTERY OWES ITS REVEAL MYSTERY (config/reveal.php): the
-    // page a host opens at the end of the game to read the solution. `reveal`
-    // in $ctx is that mystery's status, 'missing' when Reveal has none with
-    // this slug, or absent for "not asked", which never blocks (Reveal is a
-    // second database, exactly like the vault above). Done asks for it live.
-    if (isRevealType($d['productType'] ?? null) && ($ctx['reveal'] ?? null) === 'missing') {
-        $missing[] = 'Reveal mystery';
-    }
+    // A Printable Mystery's Reveal mystery is an optional add-on, never a
+    // Definition-of-Done row (2026-11-30): no Reveal rule here or in Done.
     return $missing;
 }
 
@@ -691,12 +729,6 @@ function dodDoneMissing(array $p, ?array $d, array $ctx = []): array {
     if (dodIsOwnSiteProfile($profile)) {
         $live = dodDate($d['accessLiveDate'] ?? null);
         if ($live === '' || $live > dodToday($ctx)) $missing[] = 'Access live date reached';
-    }
-    // The Reveal mystery must be LIVE before Done: until then a host who
-    // bought the game has no way to read the solution. Not asked = no row.
-    $reveal = $ctx['reveal'] ?? null;
-    if (isRevealType($d['productType'] ?? null) && $reveal !== null && $reveal !== 'missing' && $reveal !== 'live') {
-        $missing[] = 'Reveal live';
     }
     if (!dodTruthy($d['pinterest']   ?? null)) $missing[] = 'Pinterest';
     if (!dodTruthy($d['blog']        ?? null)) $missing[] = 'Blog';

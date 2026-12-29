@@ -56,15 +56,21 @@ flat alongside the project fields — both work.
 | `blurb`        | `null`              | Marketing blurb text.               |
 | `shortBlurb`   | *(left as is)*      | One line, **max 75 characters** — the only text on the project's **Quick Card** at the top of hello.frenikadevon.com on phones (the form's 📱 Add to Quick Cards button; sql/039). `quickCardBlurb` is accepted as an alias. Sent only when the bundle carries it, so a re-import never blanks one typed on the form. |
 | `accessCode`   | `null`              | Access / puzzle code. Free text for every type **except `Printable Mystery`**, where it is also the **Reveal host code** ([reveal.md](reveal.md)) and must be **6, 9 or 10 letters or digits**: `XXXXXX`, `XXXXXX-XXX` or `XXXXXX-XXXX` (e.g. `K7QMHP`). Any other length (`MANOR26`) fails the details save for a new code; a code already saved on the project keeps working. Online Mystery start codes, puzzle codes and every other type are unchanged. |
-| `solutionCode` | `null`              | The answer that unlocks the reveal — the counterpart to `accessCode`. Stored **uppercase**, max 20 chars. `completionCode` is accepted as an alias (they are the same fact), so an older puzzle bundle still fills it. Required by the Definition of Done before an `Elimination Puzzle` / `Online Puzzle` card can reach **Review**. |
+| `solutionCode` | `null`              | The answer that unlocks the reveal — the counterpart to `accessCode`. Stored **uppercase**, max 20 chars. `completionCode` is accepted as an alias (they are the same fact), so an older puzzle bundle still fills it. Required by the Definition of Done before an `Elimination Puzzle`, `Online Puzzle` or `Combo Puzzle` can reach **Review**. |
+| `deskCode` | *(omit)* | **Combo Puzzle only** (sql/073): the Puzzle Desk case's code, which buyers type on the Desk (the same on Etsy, Shopify and Patreon). 3–20 letters, digits or hyphens, stored uppercase, and **different from `accessCode`**, which is the printable puzzle's Puzzle Vault code. Sent only when present. The import seeds the Vault puzzle from `accessCode` as for any elimination puzzle; the Desk case is authored in the Desk admin under `deskCode`. Required before **Review**. |
 | `canva`        | `null`              | URL.                                |
 | `dropbox`      | `null`              | URL.                                |
 | `mockUps`      | `null`              | URL or folder name. Optional for `Elimination Puzzle` — every other type needs it to clear the grid's `!` badge. |
 | `listing`      | `null`              | The **Etsy** listing URL. `etsyListing` is accepted as an alias for the same field — send one name, not both. |
-| `patreonListing` | `null`            | The **Patreon** post URL. Not part of the Definition of Done and not part of the grid's `!` badge. |
+| `patreonListing` | `null`            | The **Patreon** post URL. Owed before **Done** when Patreon is one of the project's eCommerce Platforms; not part of the grid's `!` badge. |
 | `sequenceLink` | `null`              | URL.                                |
-| `specialPage`  | `null`              | A one-off page the project needs a link to (bonus download, printable extra, giveaway form). Up to 500 chars. Gates nothing — not in the Definition of Done, not in the grid's `!` badge. |
+| `specialPage`  | `null`              | A one-off page the project needs a link to (bonus download, printable extra, giveaway form). Up to 500 chars. Required before **Review** for a special project only; never in the grid's `!` badge. |
 | `expansionLink` | `null`             | Where the expansion pack is, revealed on the form by the `expansion` checkbox. Deliberately **not** the same field as `listing`, which is the product's own Etsy listing. |
+| `expansionSlug` / `hostPackSlug` | *(left as is)* | Each pack's own Etsy SKU slug (max 32, lowercase, unique across every project and pack slug; sql/044). Default on the form: `<slug>-exp` / `<slug>-host`. Sent only when present. |
+| `addOn`, `addOnLink`, `addOnSlug` | *(left as is)* | The Mystery types' Add-On pack (sql/068): the flag, where it is sold, and its SKU slug (default `<slug>-addon`). Sent only when present; cleared for off-Etsy types. |
+| `followupMessage`, `sevenDayMessage` | *(left as is)* | Etsy follow-up Message 1 (thank-you) and Message 2 (the check-in; `sendCheckIn` / `checkInDays` say when) (sql/067). `''` clears. Metrics copies them on its Follow-ups page for orders of this slug. Sent only when present. |
+| `sendCheckIn`, `checkInDays` | *(left as is)* | Whether Metrics lists a check-in (Message 2) for this product's orders, and how many days after the order was paid: 7, 14, 21, 30, 45 or 60 (sql/076). `true` needs days. Never sent or chosen = off for the Mystery types, on at 7 days for every other type. Sent only when present. |
+| `specialMessage`, `specialMessageDate` | *(left as is)* | A special project's extra Etsy message and the day it starts (`YYYY-MM-DD`; sql/069). Metrics lists it under Special Messages from that date. Sent only when present. |
 | `eliminationType` | `null`           | `suspect` or `code` — the badge on the product's card on frenikadevon's puzzle shelf. These are that site's own keys, so send the **key**, not a label. Empty is legal ("no badge"), so it is not part of the Definition of Done. |
 | `difficulty`   | `null`              | How hard it is to solve: one of `relaxing`, `thinking`, `scratching`, `snacks`, `einstein` (1–5 stars). Send the **key** — never the label and never the star count. Applies to **every** product type, not just puzzles. Empty draws nothing at all on the shelf, because "ungraded" and "Relaxing" are different claims. |
 | `pinterest`    | `false`             | Boolean.                            |
@@ -73,7 +79,7 @@ flat alongside the project fields — both work.
 | `email`        | `false`             | Boolean.                            |
 | `socialMedia`  | `false`             | Boolean.                            |
 | `freeOn`       | *(left as is)*      | `puzzles` or `mystery` — makes this project the free gift for joining the list on that frenikadevon page (one per page; sql/038). Sent only when present. |
-| `mysteryShelf` | *(left as is)*      | Boolean — list this mystery on the /mystery shelf. Sent only when present. (The API writes `freeOn` and `mysteryShelf` together, so send both if you send either.) |
+| `mysteryShelf` | *(left as is)*      | Boolean — list a Games-line project that is not a mystery type on the /mystery shelf (mystery types are listed by every Save). Sent only when present. (The API writes `freeOn` and `mysteryShelf` together, so send both if you send either.) |
 
 **Elimination Puzzle only** — these are *not* stored in the tracker's `Details` table;
 they are forwarded straight to the Puzzles DB (see below) and ignored otherwise:
@@ -226,6 +232,31 @@ links live). `{puzzle_preview_link}` (the untagged preview page) and `{etsy_link
 the Patreon posts. `{puzzle_vault_link}`, the older name, gives the same preview link. A
 re-import replaces an email of the same type. Best-effort.
 
+### Launch posts (`launchPosts`)
+
+An optional **`launchPosts`** array at the top level of a project holds the captions of its three
+Instagram posts:
+
+```json
+"launchPosts": [
+  { "type": "coming_soon",   "time": "12:00", "caption": "…", "hashtags": "#…" },
+  { "type": "available_now", "time": "12:00", "caption": "…", "hashtags": "#…" },
+  { "type": "last_call",     "time": "12:00", "caption": "…", "hashtags": "#…" }
+]
+```
+
+- **No dates.** The tracker works them out: Coming Soon on the `email_coming_soon` date (7 days before
+  release without one), Available Now on the public release date, Last Call 3 days before the season's
+  main holiday. Only `last_call` may carry a `date` (`YYYY-MM-DD`), which replaces the holiday rule.
+- `time` is Central, 12:00 PM when left out. `hashtags` may be text or a list. Caption plus hashtags:
+  2,200 characters and 30 hashtags at most.
+- The import only **stores** them (`api/launch-posts.php`, `ProjectLaunchPosts`, `sql/080_launch_posts.sql`).
+  Nothing is scheduled until **Images are ready** is pressed on the form's **Launch Posts** card.
+- A re-import replaces the caption of the same type. A post already scheduled keeps its old caption until
+  the button is pressed again, and the card says so. Best-effort.
+
+The pictures, the rules and the Content app's half: `docs/Launch_Posts_Plan.md`.
+
 ## Importing multiple projects
 
 ```json
@@ -235,12 +266,13 @@ re-import replaces an email of the same type. Best-effort.
 ]
 ```
 
-## Bundled imports (project + marketing + content)
+## Bundled imports (one file, every app)
 
 The importer also accepts a **tagged bundle**: an array whose elements each carry
-an `import_type` of `"project"`, `"marketing"`, or `"content_calendar"` (the legacy
-value `"content"` is still accepted for the content section). This is what the
-puzzle skill's `Project Data.json` writes — one file that seeds three apps at once.
+an `import_type`: `project`, `marketing`, `content_calendar` (the older `content` still
+works), `post_drafts`, `threads_posts`, `content_guide`, `landing_page` (or `landing`),
+`giveaway` or `launch_posts`. This is what the launch skills' `Project Data.json` holds —
+one file that seeds every app at once. **Choose File** also takes several files together.
 
 ```json
 [
@@ -248,6 +280,8 @@ puzzle skill's `Project Data.json` writes — one file that seeds three apps at 
   { "import_type": "marketing",        "version": "1.0", "items": [ … ] },
   { "import_type": "content_calendar", "version": "1.0", "product": "…", "items": [ … ] },
   { "import_type": "post_drafts",      "version": "1.0", "product": "…", "items": [ … ] },
+  { "import_type": "threads_posts",    "version": "1.0", "brand": "…", "platform": "threads", "posts": [ … ] },
+  { "import_type": "launch_posts",     "version": "1.0", "slug": "…", "launchPosts": [ … ] },
   { "import_type": "content_guide",    "version": 1,     "guide": { "name": "…", … } }
 ]
 ```
@@ -259,6 +293,15 @@ puzzle skill's `Project Data.json` writes — one file that seeds three apps at 
   Issue Prioritizer app). Items use that app's schedule format
   (`title`, `due_date`, `description`, `category`, `priority`, `goal`, `brand`);
   `brand` maps to the task's Project and categories are created on demand.
+  **Campaign tasks** (2026-12-01, `docs/Campaigns_Plan.md`): an item with
+  `campaign_kind` (`email` / `social` / `giveaway` / `filming`), `campaign_step`
+  (`teaser_email`, `launch_email`, `review_email`, `social_schedule`, `ads_outreach`,
+  `promotion_push`, `promotion_end`, `giveaway`, `filming_day`) and an optional
+  `campaign_window` `{from, to}` belongs to its product's seasonal campaign (brand +
+  season, or brand + launch month for Anytime). It JOINS an open campaign task with the
+  same step due inside the window (email and giveaway only on the same product line),
+  or becomes a new task filed under the campaign's name. Filming is filed per product
+  and only recorded. Needs `sql/071_campaigns.sql`; without it these import as before.
 - **`content_calendar`** sections are forwarded to `POST /api/content-sync.php`, which
   acts as a **server-side proxy** to the Content Generator app's token-authenticated
   import endpoint (`POST https://content.frenikadevon.com/api.php?action=importcontent`,
@@ -288,6 +331,24 @@ puzzle skill's `Project Data.json` writes — one file that seeds three apps at 
   (`https://content.frenikadevon.com/#guide=<project slug>`, matched there by the guide's `tracker_slug`, else by name).
   Spec: the Content app's `docs/content-guide.md`.
 
+- **`landing_page`** sections (2026-12-11) create the project's landing page on frenikadevon.com.
+  The section is `{ "import_type": "landing_page", "slug": "…", "page": { …Landing Page.json… } }`,
+  but the skills' **`Landing Page.json` needs no wrapper**: choose it together with
+  `Project Data.json` (**Choose File…** takes several files and joins them into one bundle), or
+  paste it into the bundle array, and any object with `title`, `theme` and `style` and no
+  `projectName` is taken as a landing page. A project item may also carry it as `landingPageJson`.
+  It is matched to the project by slug (the section's or the page's), then by `product` = project
+  name, then to the only project in the bundle. After the project is saved, `importOne()` POSTs it
+  to `api/landing-page.php` with `fromImport: true`, the same endpoint as the form's
+  **Create Landing Page** (frenikadevon's `landing-api.php`, then `Projects.landingPage` and the
+  campaign links). Differences from the button: a `landingPage` in the bundle that is this slug's
+  frenikadevon address is not stored first (the endpoint records it once the page exists), a
+  stored value that is already that address doesn't block, and a page **already on frenikadevon
+  is kept, never overwritten** (re-imports must not undo landing-admin edits). Best-effort: a
+  failure is a "landing page not created" warning. A bundle whose `landingPage` is
+  `frenikadevon.com/<slug>` but which carries no Landing Page JSON imports as before, with a
+  warning that the page was not created.
+
 - **`post_drafts`** sections are forwarded to `POST /api/post-drafts-sync.php`, which
   proxies them to the Content Generator's `api.php?action=importdrafts` (same URL and
   token as `content-sync`, with the action swapped; `$content_drafts_api_url` in
@@ -300,6 +361,24 @@ puzzle skill's `Project Data.json` writes — one file that seeds three apps at 
   `brand` must be a Brands lane spelled exactly (the channel's name). The same text +
   brand + platform already waiting is refused. Refusals and warnings are listed in
   the import's warning toast.
+
+- **`launch_posts`** sections (2026-12-27, a skill's **`Launch Posts.json`**) save Instagram launch
+  captions for a project that is **already here**, found by `slug`. Nothing else on the project changes,
+  unlike re-importing its `project` section. Same `launchPosts` list as in a `project` section.
+
+- **`threads_posts`** sections (2026-12-13, the skills' **`Threads Posts.json`**) are forwarded to
+  `POST /api/threads-sync.php`, which proxies them to the Content Generator's
+  `api.php?action=importthreads` (same URL and token as `content-sync`, action swapped;
+  `$content_threads_api_url` in `config/db.php` overrides it). Each post is
+  `{ title, text, scheduled_at ("YYYY-MM-DD HH:MM", Chicago) }`, or `parts` in place of `text` for a
+  chain (the link goes in the last part, which Threads shows as the first reply). They land on the
+  Content app's **Posts** page as **drafts** with that time proposed; **Show → Imported drafts →
+  Approve & schedule all shown** schedules the set. A post already waiting is skipped and one whose
+  time has passed is left out, so importing a bundle again is safe. The bare `Threads Posts.json` also works
+  here, alone or chosen beside `Project Data.json`. Uploading it in the Content app (Posts →
+  Import Posts JSON…) schedules the posts at once instead. The Threads posts belong only here:
+  never repeat them in `post_drafts` or `content_calendar`. Full format: the Content app's
+  `docs/posts-import.md`.
 
 All these syncs are **best-effort**, exactly like the Puzzles sync: if the Priorities
 or Content DB is unreachable the project import still succeeds and the failure is
@@ -341,13 +420,13 @@ date first; Import Dates cannot. So when the project has no Etsy Release Date sa
 the file's `releaseDate` differs from the saved one, the dialog says so and the button
 becomes **Import Anyway**. The fix is to save the right release date first, because
 correcting it after the import would move every imported date by the difference. An
-Escape Room is never asked, since it has no Etsy date.
+Online Escape Room is never asked, since it has no Etsy date.
 
-## Elimination Puzzles also seed the Puzzles DB
+## Elimination and Combo Puzzles also seed the Puzzles DB
 
-When an imported project has `productType: "Elimination Puzzle"` (or the legacy
-`"Online Puzzle"`), the import does one
-extra step after creating the project + details: it `POST`s to
+When an imported project's `productType` is `"Elimination Puzzle"` or `"Combo Puzzle"`
+(never `"Online Puzzle"`, which is played on the Puzzle Desk and whose case is made in
+the Desk admin), the import does one extra step after creating the project + details: it `POST`s to
 `/api/puzzle-sync.php`, which seeds a matching puzzle row in the **separate
 Puzzles database** that backs `puzzles.frenikadevon.com`.
 
@@ -371,8 +450,7 @@ Puzzles database** that backs `puzzles.frenikadevon.com`.
   the code leaves it hidden until you fill the code in via the Puzzles admin.
 - **The puzzle row and its hints are written in one transaction**, so a failure
   part-way never leaves a puzzle that looks complete but has no hints.
-- How-to-play `instruction` text and any uploaded file are still left empty for you
-  to fill in the Puzzles admin.
+- The **solution file** is still uploaded by hand in the Puzzles admin.
 - **Duplicate codes are skipped**, never overwritten — re-importing the same
   puzzle won't clobber anything you've since edited in the Puzzles DB.
 - **Best-effort:** if the Puzzles DB is unreachable, the tracker import still
@@ -380,4 +458,4 @@ Puzzles database** that backs `puzzles.frenikadevon.com`.
 
 Connection credentials for the Puzzles DB live in `config/db.php` (the
 `$puzzle_db_*` constants / `linkedDb('puzzle')`). Fill those in before this works on a
-live host. Non-puzzle projects (`Online Sequence`) never touch the Puzzles DB.
+live host. Other product types never touch the Puzzles DB.

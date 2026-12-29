@@ -254,7 +254,9 @@ if (!defined('FRENIKADEVON_PUZZLE_API')) {
 // its name). It becomes the card's publishDate, so the shelf holds the card
 // back until launch day rather than showing an unbuyable product. A project
 // with no date yet publishes immediately, which is the shelf's own default.
-$publish = $isDesk ? deskListingFields($project, $projectId)['release_date'] : trim((string) ($project['releaseDate'] ?? ''));
+// A Desk card waits for the STORE's date (deskStoreReleaseDate()), never the
+// Combo Puzzle's earlier Patreon open date.
+$publish = $isDesk ? deskStoreReleaseDate($project) : trim((string) ($project['releaseDate'] ?? ''));
 if ($publish !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $publish)) {
     $publish = substr($publish, 0, 10);   // a DATETIME column would arrive with a time
 }

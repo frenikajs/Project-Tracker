@@ -10,6 +10,7 @@ require_once __DIR__ . '/config/pretty-links.php';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?= csrfMetaTag() ?>
   <script src="js/csrf.js?v=<?= filemtime(__DIR__ . '/js/csrf.js') ?>"></script>
+  <script src="js/confirm-dialog.js?v=<?= filemtime(__DIR__ . '/js/confirm-dialog.js') ?>"></script>
   <title>Project Tracker</title>
   <link rel="stylesheet" href="css/styles.css?v=<?= filemtime(__DIR__ . '/css/styles.css') ?>">
 </head>
@@ -21,6 +22,7 @@ require_once __DIR__ . '/config/pretty-links.php';
       <div class="header-actions">
         <button class="btn btn-ghost" onclick="window.location.href='diagnostics.php'">Diagnostics</button>
         <button class="btn btn-secondary" onclick="window.location.href='board.php'">Board</button>
+        <button class="btn btn-ghost" onclick="window.location.href='ideas.php'">Ideas</button>
         <button class="btn btn-ghost" onclick="window.location.href='metrics.php'">Metrics</button>
         <button class="btn btn-ghost" onclick="window.location.href='links.php'">Links</button>
         <button class="btn btn-ghost" onclick="window.location.href='registry.php'">Registry</button>
@@ -234,6 +236,10 @@ require_once __DIR__ . '/config/pretty-links.php';
                   <span class="summary-value" id="summaryHostPack"></span>
                 </div>
                 <div class="summary-bool-item">
+                  <span class="summary-label">Add-On</span>
+                  <span class="summary-value" id="summaryAddOn"></span>
+                </div>
+                <div class="summary-bool-item">
                   <span class="summary-label">Patreon Live (Scheduled)</span>
                   <span class="summary-value" id="summaryPatreonLive"></span>
                 </div>
@@ -313,7 +319,7 @@ require_once __DIR__ . '/config/pretty-links.php';
         <button class="modal-close" id="closeImportModal" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <p class="action-subtitle">Paste project JSON below, or choose a <code>.json</code> file. See <code>docs/import-project.example.json</code> for the expected format.</p>
+        <p class="action-subtitle">Paste project JSON below, or choose <code>.json</code> files (pick <code>Landing Page.json</code> with <code>Project Data.json</code> to create the landing page too; <code>Threads Posts.json</code> works here as well). See <code>docs/import-project.example.json</code> for the expected format.</p>
         <textarea
           id="importJsonInput"
           class="form-input form-textarea"
@@ -321,7 +327,7 @@ require_once __DIR__ . '/config/pretty-links.php';
           placeholder='{ "projectName": "My Project", ... }'
           spellcheck="false"
         ></textarea>
-        <input type="file" id="importFileInput" accept=".json,application/json" style="display: none;">
+        <input type="file" id="importFileInput" accept=".json,application/json" multiple style="display: none;">
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" id="importChooseFileBtn">Choose File…</button>

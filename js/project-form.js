@@ -67,9 +67,14 @@ const PRODUCT_LABELS = {
   'Printable Mystery':   { accessCode: 'Access Code', sequenceLink: 'Link' },
   'Interactive Mystery': { accessCode: 'Access Code', sequenceLink: 'Sequence Link' },
   'Combo Mystery':       { accessCode: 'Access Code', sequenceLink: 'Sequence Link' },
-  'Escape Room':         { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Online Escape Room':  { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Printable Escape Room': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Online Scavenger Hunt': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Printable Scavenger Hunt': { accessCode: 'Access Code', sequenceLink: 'Link' },
+  'Puzzle Book':         { accessCode: 'Access Code', sequenceLink: 'Link' },
   'Online Puzzle':      { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
   'Elimination Puzzle': { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
+  'Combo Puzzle':       { accessCode: 'Puzzle Code', sequenceLink: 'Puzzle URL' },
   'Other':              { accessCode: 'Access Code', sequenceLink: 'Link' },
 };
 
@@ -88,10 +93,28 @@ function isHostPackType(type) {
   return HOST_PACK_TYPES.some(t => t.toLowerCase() === String(type ?? '').toLowerCase());
 }
 
+// The types that can have an Add-On (sql/068): every child of the Mystery
+// parent in Diagnostics > Types, so a mystery type added there later qualifies
+// with no code change. The four named here are the fallback for a type list
+// that failed to load. Visibility only, like HOST_PACK_TYPES.
+const ADD_ON_PARENT = 'Mystery';
+const ADD_ON_TYPES  = ['Printable Mystery', 'Online Mystery', 'Interactive Mystery', 'Combo Mystery'];
+
+function isAddOnType(type) {
+  const name = String(type ?? '').trim().toLowerCase();
+  if (name === '') return false;
+  const row = productTypes.find(t => String(t.typeName).toLowerCase() === name);
+  if (row && row.parentID != null) {
+    const parent = productTypes.find(t => t.typeID === row.parentID);
+    if (parent) return String(parent.typeName).toLowerCase() === ADD_ON_PARENT.toLowerCase();
+  }
+  return ADD_ON_TYPES.some(t => t.toLowerCase() === name);
+}
+
 // Types that never have an add-on: no Expansion Pack and no Host Pack. Like
 // the puzzle rule, a box already ticked keeps showing so it can be cleared.
 // Matched by name, so renaming the type in Diagnostics means editing this list.
-const NO_ADDON_TYPES = ['Book'];
+const NO_ADDON_TYPES = ['Puzzle Book', 'Book'];
 
 function isNoAddonType(type) {
   return NO_ADDON_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
@@ -366,14 +389,14 @@ const LONG_SLUG_TYPES = ['Online Puzzle', 'Interactive Mystery'];
 function applySlugLimit(type) {
   const input = document.getElementById('slug');
   const hint  = document.getElementById('slugHint');
-  const long  = isDeskType(type) || LONG_SLUG_TYPES.some(t => t.toLowerCase() === String(type || '').toLowerCase());
+  const long  = isDeskOnlyType(type) || LONG_SLUG_TYPES.some(t => t.toLowerCase() === String(type || '').toLowerCase());
   const desk  = isDeskType(type);
   // A saved slug over the limit keeps saving, so never cut what is there.
   input.maxLength = Math.max(long ? PROJECT_SLUG_MAX_LONG : PROJECT_SLUG_MAX, input.value.length);
   if (hint) {
     hint.innerHTML = long
       ? 'Lowercase, hyphenated, ' + PROJECT_SLUG_MAX_LONG + ' characters max. Must match ' + (desk ? 'the Puzzle Desk case&rsquo;s slug and ' : '') + 'the Dropbox folder name. Leave blank to auto-generate from the project name.'
-      : 'Lowercase, hyphenated, ' + PROJECT_SLUG_MAX + ' characters max (it is the Etsy SKU, and pack SKUs add &ldquo;-exp&rdquo; / &ldquo;-host&rdquo;). Must match the Dropbox folder name. Leave blank to auto-generate from the project name.';
+      : 'Lowercase, hyphenated, ' + PROJECT_SLUG_MAX + ' characters max (it is the Etsy SKU, and pack SKUs add &ldquo;-exp&rdquo; / &ldquo;-host&rdquo;). Must match ' + (desk ? 'the Puzzle Desk case&rsquo;s slug and ' : '') + 'the Dropbox folder name. Leave blank to auto-generate from the project name.';
   }
 }
 
@@ -383,6 +406,7 @@ function applyProductType(rawType) {
   document.getElementById('accessCodeLabel').textContent   = labels.accessCode;
   document.getElementById('sequenceLinkLabel').textContent = labels.sequenceLink;
   applySlugLimit(type);
+  renderCheckIn();
 
   // Solution Code belongs to the puzzle types — it is what their Verify page
   // checks. A value already saved keeps the field visible whatever the type, so
@@ -392,6 +416,9 @@ function applyProductType(rawType) {
   const solutionCode = document.getElementById('solutionCode');
   const show = isPuzzleType(type) || solutionCode.value.trim() !== '';
   document.getElementById('solutionCodeGroup').style.display = show ? '' : 'none';
+  // The Desk Code: a Combo Puzzle's, or any saved one (renderDeskRow() hides
+  // it again once the Desk has found the case).
+  renderDeskCodeField();
 
   // Elimination type is narrower than the Solution Code above it: it is the
   // badge describing how an ELIMINATION puzzle is solved: the printable
@@ -422,8 +449,15 @@ function applyProductType(rawType) {
   const showHostPack = !isOffEtsyType(type) && ((isHostPackType(type) && !isNoAddonType(type)) || hostPack.checked);
   document.getElementById('hostPackLabel').style.display = showHostPack ? '' : 'none';
 
+  // Add-On: the Mystery types only, kept on screen once ticked, never for an
+  // off-Etsy type (the server clears it).
+  const addOn = document.getElementById('addOn');
+  const showAddOn = !isOffEtsyType(type) && ((isAddOnType(type) && !isNoAddonType(type)) || addOn.checked);
+  document.getElementById('addOnLabel').style.display = showAddOn ? '' : 'none';
+
   renderExpansionLink();
   renderHostPackLink();
+  renderAddOnLink();
 
   // Difficulty is shown for every type except the printables and digital
   // products — a sticker sheet is not easy or hard. A saved rating keeps it on
@@ -435,14 +469,11 @@ function applyProductType(rawType) {
   // which is why populateDetails() selects it before the type is applied.
   document.getElementById('themeGroup').style.display = hiddenForDigital('theme') ? 'none' : '';
 
-  // Mystery Shelf row: mystery types only (the Puzzle Shelf row's counterpart).
-  // A mystery already on the shelf stays on screen whatever the type — a hidden
-  // row would keep publishing with no way to take it off.
-  const mysteryShelf = document.getElementById('mysteryShelf');
+  // Mystery Shelf row: the mystery types (the Puzzle Shelf row's counterpart).
   const isMystery = SITE_MYSTERY_TYPES.includes(type);
   // The product line offers it too (Simply Creative Games, SHELF_PRODUCT_LINES).
   document.getElementById('mysteryShelfGroup').style.display =
-    (isMystery || productLineShelf() === 'mystery' || mysteryShelf.checked) ? '' : 'none';
+    (isMystery || productLineShelf() === 'mystery') ? '' : 'none';
   renderMysteryShelf();
 
   // Free gift: puzzles and mysteries only. "Free puzzle on /puzzles" is a
@@ -521,6 +552,22 @@ function renderHostPackLink() {
 }
 
 /**
+ * Show the Add-On Link field only when there is an add-on to link to: same
+ * rules as renderHostPackLink(), for the Mystery types (sql/068).
+ */
+function renderAddOnLink() {
+  const group = document.getElementById('addOnLinkGroup');
+  const input = document.getElementById('addOnLink');
+  if (!group || !input) return;
+
+  const checked = document.getElementById('addOn').checked;
+  const show    = !isEscapeRoomForm()
+               && ((checked && isAddOnType(getProductType())) || input.value.trim() !== '');
+  group.style.display = show ? '' : 'none';
+  renderAddonSlug('addOn', checked);
+}
+
+/**
  * The Expansion Pack / Host Pack slug (sql/044), which Metrics matches against
  * that pack's Etsy SKU.
  *
@@ -530,7 +577,7 @@ function renderHostPackLink() {
  * following the project slug until someone types in it.
  */
 const ADDON_SLUG_MAX = 32;
-const ADDON_SLUG_SUFFIX = { expansion: 'exp', hostPack: 'host' };
+const ADDON_SLUG_SUFFIX = { expansion: 'exp', hostPack: 'host', addOn: 'addon' };
 
 // <project slug>-<suffix>, within ADDON_SLUG_MAX (Etsy's 32-character SKU
 // limit). Project slugs are held to 27 so '-exp' / '-host' always fit; one saved
@@ -740,6 +787,7 @@ function collectDodValues() {
     blurb:        document.getElementById('blurb').value,
     accessCode:   document.getElementById('accessCode').value,
     solutionCode: document.getElementById('solutionCode').value,
+    deskCode:     document.getElementById('deskCode').value,
     sequenceLink: document.getElementById('sequenceLink').value,
     productType:  getProductType(),
     // An elimination puzzle owes both release dates, a difficulty, and a fully
@@ -887,11 +935,13 @@ async function init() {
       loadProjectVideo(id);
     });
     document.getElementById('marketingPromptsActions').style.display = '';
+    document.getElementById('launchPostsBtn').addEventListener('click', sendLaunchPosts);
     await Promise.allSettled([
       loadImportantDates(id),
       loadPatreonPosts(id),
       loadProjectEmails(id),
       loadBlogPosts(id),
+      loadLaunchPosts(id),
       loadProjectPins(id),
       loadReleaseHistory(id),
       loadPriceHistory(id),
@@ -921,6 +971,7 @@ async function init() {
   renderProjectImage();
   renderHelloFeatured();
   renderQuickCard();
+  renderMysteryShelf();   // reads the store rows
   renderDodChecklist();
 }
 
@@ -950,7 +1001,7 @@ function loadPuzzleLookups() {
   const pending  = [];
 
   // An Online Puzzle lives on the Puzzle Desk, never in the vault: no lookup.
-  if (!vaultRequested && !isDeskType(getProductType()) && (isPuzzle || hasCode)) {
+  if (!vaultRequested && !isDeskOnlyType(getProductType()) && (isPuzzle || hasCode)) {
     vaultRequested = true;
     pending.push(loadPuzzleVault(projectId));
   }
@@ -1054,6 +1105,7 @@ function populateForm(project) {
   document.getElementById('slug').value        = project.slug ?? '';
   document.getElementById('landingPage').value = project.landingPage ?? '';
   savedLandingPage = project.landingPage ?? '';
+  renderOpenLinks();
   document.getElementById('status').value      = project.status ?? 'Backlog';
   document.getElementById('lane').value        = project.lane ?? '';
   originalStatus = project.status ?? 'Backlog';
@@ -1087,7 +1139,7 @@ function populateForm(project) {
 // Patreon date, and no other type has the room's two, so each project shows
 // only the pair that applies to it.
 function renderReleaseCountdowns() {
-  renderPuzzleCompleteBy();
+  renderCompleteBy();
   [
     ['releaseDate',        'infoEtsyCountdownItem',    'infoEtsyCountdown'],
     ['patreonReleaseDate', 'infoPatreonCountdownItem', 'infoPatreonCountdown'],
@@ -1118,15 +1170,15 @@ function renderReleaseCountdowns() {
   });
 }
 
-// ── Puzzle Complete By (elimination puzzles) ────────────────────────────────
-// The day the puzzle has to be finished and run through /puzzle, so the launch
-// plan it generates starts on time. The skill's campaign prep begins at T-21
-// and fitting it around the booked calendar can pull it a week earlier, so the
-// skill plans launches 28 days out; the Patreon drop is normally T-7, hence 21
-// days before it. Whichever release date asks for the EARLIER finish wins.
-// Computed from the inputs as they are typed, never stored.
-const PUZZLE_COMPLETE_DAYS_BEFORE_ETSY    = 28;
-const PUZZLE_COMPLETE_DAYS_BEFORE_PATREON = 21;
+// ── Complete By (elimination puzzles and mysteries) ─────────────────────────
+// The day the product has to be finished and run through its skill, so the
+// launch plan it generates starts on time. The skills plan launches 28 days
+// out; the Patreon drop is normally T-7, hence 21 days before it. Whichever
+// release date asks for the EARLIEST finish wins. Shopify counts beside Etsy
+// because an Interactive Mystery is sold only there. Computed from the inputs
+// as they are typed, never stored.
+const COMPLETE_DAYS_BEFORE_STORE   = 28;
+const COMPLETE_DAYS_BEFORE_PATREON = 21;
 
 /** YYYY-MM-DD minus n calendar days, or '' for a missing/bad date. */
 function minusDays(dateStr, n) {
@@ -1136,30 +1188,41 @@ function minusDays(dateStr, n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function renderPuzzleCompleteBy() {
-  const group = document.getElementById('puzzleCompleteByGroup');
-  if (!group) return;
-  if (!isEliminationPuzzleType(getProductType())) { group.style.display = 'none'; return; }
+/** The skill that builds each mystery type's launch plan ('' = not named). */
+const MYSTERY_SKILLS = { 'Printable Mystery': '/mysterygame', 'Online Mystery': '/onlinemystery', 'Interactive Mystery': '/immersive' };
 
-  // Only the ticked stores' dates count (sql/062).
-  const etsy    = salesPlatformOn('etsy')
-    ? minusDays(document.getElementById('releaseDate').value, PUZZLE_COMPLETE_DAYS_BEFORE_ETSY) : '';
-  const patreon = salesPlatformOn('patreon')
-    ? minusDays(document.getElementById('patreonReleaseDate').value, PUZZLE_COMPLETE_DAYS_BEFORE_PATREON) : '';
-  const value = document.getElementById('puzzleCompleteBy');
-  const hint  = document.getElementById('puzzleCompleteByHint');
+function renderCompleteBy() {
+  const group = document.getElementById('completeByGroup');
+  if (!group) return;
+  const type      = canonicalProductType(getProductType());
+  const isMystery = SITE_MYSTERY_TYPES.includes(type);
+  if (!isMystery && !isEliminationPuzzleType(type)) { group.style.display = 'none'; return; }
+  const noun = isMystery ? 'mystery' : 'puzzle';
+  document.getElementById('completeByLabel').textContent = isMystery ? 'Mystery Complete By' : 'Puzzle Complete By';
+
+  // Only the stores that have a row count (sql/062).
+  const dates = [
+    ['Etsy',    'etsy',    document.getElementById('releaseDate').value, COMPLETE_DAYS_BEFORE_STORE],
+    ['Shopify', 'shopify', storeRowFor('shopify')?.querySelector('[data-k="plannedDate"]').value, COMPLETE_DAYS_BEFORE_STORE],
+    ['Patreon', 'patreon', document.getElementById('patreonReleaseDate').value, COMPLETE_DAYS_BEFORE_PATREON],
+  ].filter(([, key]) => salesPlatformOn(key))
+    .map(([store, , release, n]) => ({ date: minusDays(release, n), from: `${n} days before the ${store} release` }))
+    .filter(d => d.date)
+    .sort((a, b) => a.date.localeCompare(b.date));   // stable, so a tie names the store before Patreon
+
+  const value = document.getElementById('completeBy');
+  const hint  = document.getElementById('completeByHint');
   group.style.display = '';
   value.classList.remove('is-overdue', 'is-soon');
 
-  if (!etsy && !patreon) {
+  if (!dates.length) {
     value.textContent = 'Set a release date';
-    hint.textContent  = `${PUZZLE_COMPLETE_DAYS_BEFORE_ETSY} days before the Etsy release (${PUZZLE_COMPLETE_DAYS_BEFORE_PATREON} before Patreon), whichever is earlier.`;
+    hint.textContent  = `${COMPLETE_DAYS_BEFORE_STORE} days before the store release (${COMPLETE_DAYS_BEFORE_PATREON} before Patreon), whichever is earlier.`;
     return;
   }
-  const date  = (etsy && patreon) ? (etsy < patreon ? etsy : patreon) : (etsy || patreon);
-  const from  = date === etsy ? `${PUZZLE_COMPLETE_DAYS_BEFORE_ETSY} days before the Etsy release` : `${PUZZLE_COMPLETE_DAYS_BEFORE_PATREON} days before the Patreon release`;
+  const { date, from } = dates[0];
   const days  = daysUntil(date);
-  // Only a puzzle that hasn't been imported yet can be late: once the card is
+  // Only a product that hasn't been imported yet can be late: once the card is
   // In Progress or further, the skill has run and this date is history.
   const status = document.getElementById('status').value;
   const notStarted = ['Icebox', 'Backlog', 'Next', ''].includes(status);
@@ -1171,7 +1234,63 @@ function renderPuzzleCompleteBy() {
     else               { when = days === 1 ? ' (tomorrow)' : ` (in ${days} days)`; if (days <= 7) value.classList.add('is-soon'); }
   }
   value.textContent = formatDateOnly(date) + when;
-  hint.textContent  = `Finish the puzzle and run /puzzle by then: ${from}. Moves when the release dates change.`;
+  hint.textContent  = `Finish the ${noun} and run ${isMystery ? (MYSTERY_SKILLS[type] || 'its skill') : '/puzzle'} by then: ${from}. Moves when the release dates change.`;
+}
+
+/**
+ * The Special Message box and its date (sql/069) belong to special projects.
+ * Shown while Special Project is ticked, or whenever either is already filled,
+ * so a saved message can't sit hidden and still go to Metrics.
+ */
+function renderSpecialMessage() {
+  const special = document.getElementById('isSpecial').checked;
+  const filled  = document.getElementById('specialMessage').value.trim() !== ''
+               || document.getElementById('specialMessageDate').value !== '';
+  document.getElementById('specialMessageGroup').hidden = !(special || filled);
+}
+
+// ── Send Check-In Message (sql/076) ──────────────────────────────────────────
+//
+// Until someone chooses, the box follows the type: off for the Mystery types,
+// on at 7 days for the rest (checkInEnabled() in config/check-in.php). Only a
+// change made here is sent (checkInTouched), so an ordinary save never turns
+// that default into a choice.
+let savedCheckIn   = null;    // true / false, or null = never chosen
+let checkInTouched = false;
+
+function renderCheckIn() {
+  const box    = document.getElementById('sendCheckIn');
+  const select = document.getElementById('checkInDays');
+  if (!checkInTouched && savedCheckIn === null) {
+    box.checked  = !SITE_MYSTERY_TYPES.includes(canonicalProductType(getProductType()));
+    select.value = box.checked ? String(window.CHECK_IN_DEFAULT_DAYS) : '';
+  }
+  document.getElementById('checkInDaysGroup').hidden = !box.checked;
+  document.getElementById('checkInHint').textContent = box.checked
+    ? 'Metrics lists the check-in this many days after the order was paid. Orders still waiting move to the new date.'
+    : 'Metrics never lists a check-in for this product. The thank-you still shows.';
+}
+
+function populateCheckIn(detail) {
+  savedCheckIn   = detail.sendCheckIn == null ? null : Number(detail.sendCheckIn) === 1;
+  checkInTouched = false;
+  const select = document.getElementById('checkInDays');
+  const days   = detail.checkInDays == null ? '' : String(detail.checkInDays);
+  // A number no longer in the list stays selectable, so it isn't lost.
+  if (days && ![...select.options].some(o => o.value === days)) select.add(new Option(`${days} days`, days));
+  select.value = days;
+  document.getElementById('sendCheckIn').checked = savedCheckIn === true;
+}
+
+function wireCheckIn() {
+  const select = document.getElementById('checkInDays');
+  select.add(new Option('Choose the days…', ''));
+  (window.CHECK_IN_DAYS || []).forEach(d => select.add(new Option(`${d} days`, String(d))));
+  ['sendCheckIn', 'checkInDays'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+    checkInTouched = true;
+    renderCheckIn();
+  }));
+  renderCheckIn();
 }
 
 function populateDetails(detail) {
@@ -1183,6 +1302,8 @@ function populateDetails(detail) {
   // Set before renderProductTypes() below, so applyProductType() can see an
   // existing code and keep the field on screen for a non-puzzle type.
   document.getElementById('solutionCode').value = detail.solutionCode ?? '';
+  // A Combo Puzzle's Desk case code (sql/073); before renderProductTypes() too.
+  document.getElementById('deskCode').value = detail.deskCode ?? '';
   // Painted before renderProductTypes() below for the same reason as the code
   // above it: applyProductType() checks for an existing value to decide whether
   // to keep the field on screen for a non-puzzle type.
@@ -1193,6 +1314,10 @@ function populateDetails(detail) {
   // Etsy follow-up messages (sql/067), copied by Metrics' follow-ups page.
   document.getElementById('followupMessage').value = detail.followupMessage ?? '';
   document.getElementById('sevenDayMessage').value = detail.sevenDayMessage ?? '';
+  populateCheckIn(detail);   // before renderProductTypes(), which repaints it
+  // Special Message (sql/069), shown for special projects or once saved.
+  document.getElementById('specialMessage').value     = detail.specialMessage ?? '';
+  document.getElementById('specialMessageDate').value = (detail.specialMessageDate ?? '').slice(0, 10);
   // The registry's marketing inputs (sql/049).
   document.getElementById('hook').value             = detail.hook ?? '';
   document.getElementById('audience').value         = detail.audience ?? '';
@@ -1212,6 +1337,7 @@ function populateDetails(detail) {
     ? null : normalizeSalesPlatforms(detail.salesPlatforms);
   savedStoreLinks = { amazon: detail.amazonLink || '', shopify: detail.shopifyLink || '', tpt: detail.tptLink || '' };
   document.getElementById('isSpecial').checked    = !!detail.isSpecial;
+  renderSpecialMessage();
   document.getElementById('freeOn').value         = detail.freeOn ?? '';
   document.getElementById('mysteryShelf').checked = !!Number(detail.mysteryShelf ?? 0);
   renderMysteryShelf();
@@ -1221,8 +1347,10 @@ function populateDetails(detail) {
   document.getElementById('expansion').checked  = !!detail.expansion;
   document.getElementById('hostPackLink').value = detail.hostPackLink ?? '';
   document.getElementById('hostPack').checked   = !!detail.hostPack;
+  document.getElementById('addOnLink').value    = detail.addOnLink ?? '';
+  document.getElementById('addOn').checked      = !!Number(detail.addOn ?? 0);
   // A saved pack slug is somebody's choice, not the automatic default.
-  for (const kind of ['expansion', 'hostPack']) {
+  for (const kind of ['expansion', 'hostPack', 'addOn']) {
     const input = document.getElementById(`${kind}Slug`);
     input.value = detail[`${kind}Slug`] ?? '';
     input.dataset.auto = '';
@@ -1745,6 +1873,163 @@ function renderBlogPosts(posts) {
     entries.push({ key: post.key, row });
   });
   placeCopyRows('blog', list, entries, () => renderBlogPosts(posts));
+}
+
+// ── Launch Posts card (sql/080, api/launch-posts.php) ───────────────────────
+// Coming Soon / Available Now / Last Call on Instagram. The captions come from
+// the import; "Images are ready" finds each picture in the project's Dropbox
+// Images folder and schedules it in the Content app, one post per request.
+async function loadLaunchPosts(id) {
+  const card = document.getElementById('launchPostsCard');
+  const note = document.getElementById('launchPostsNote');
+  if (!card || !id) return;
+  try {
+    const res  = await fetch(`/api/launch-posts.php?projectId=${id}`);
+    const data = await panelJson(res);
+    if (!data.available || !(data.posts || []).length) { card.style.display = 'none'; return; }
+    note.style.display = 'none';
+    renderLaunchPosts(data.posts);
+    card.style.display = '';
+  } catch (err) {
+    note.textContent   = `Launch posts unavailable - ${err.message}`;
+    note.style.display = 'block';
+    card.style.display = '';
+  }
+}
+
+/** Where one post stands, as [text, isError]. */
+function launchPostStatus(post) {
+  if (post.status === 'published') return ['Posted', false];
+  if (post.status === 'scheduled') {
+    if (post.changed) return ['Scheduled, but its caption, time or product line changed since. Press Images are ready to update it.', true];
+    return [post.shifted ? 'Scheduled (moved off the time of another launch post on the same account)' : 'Scheduled', false];
+  }
+  if (post.noDate) return [`Won't go out: ${post.reason}`, false];
+  if (post.past)   return ['Not scheduled: its time has passed', false];
+  return [{
+    waiting:   'Not scheduled yet',
+    cancelled: 'Taken off the schedule when the date changed. Press Images are ready to schedule it again.',
+    removed:   'Deleted in the Content app. Press Images are ready to schedule it again.',
+    draft:     'Set back to a draft in the Content app',
+    failed:    'Instagram did not take it. Check it in the Content app.',
+    missed:    'Its time passed without posting. Check it in the Content app.',
+  }[post.status] || post.status, ['cancelled', 'removed', 'failed', 'missed'].includes(post.status)];
+}
+
+function renderLaunchPosts(posts) {
+  const list  = document.getElementById('launchPostsList');
+  const today = todayChicago();
+  list.innerHTML = '';
+
+  posts.forEach(post => {
+    const row  = document.createElement('div');
+    const date = (post.when || '').slice(0, 10);
+    row.className = 'patreon-post' + (post.status === 'published' || (date && date < today) ? ' is-past' : '') + (date === today ? ' is-today' : '');
+    const line = (text, cls) => {
+      const el = document.createElement('div');
+      el.className = cls;
+      el.textContent = text;
+      return el;
+    };
+
+    const head = document.createElement('div');
+    head.className = 'patreon-post-head';
+    const label = document.createElement('span');
+    label.className = 'patreon-post-label';
+    label.textContent = post.label;
+    const when = document.createElement('span');
+    when.className = 'patreon-post-date';
+    when.textContent = post.when ? formatBlogWhen(post.when) : 'No date';
+    head.append(label, when);
+    row.append(head);
+
+    const [text, isError] = launchPostStatus(post);
+    row.append(line(text, 'patreon-post-audience' + (isError ? ' is-error' : '')));
+    if (post.error && post.status !== 'published') row.append(line(`Last try: ${post.error}`, 'patreon-post-audience is-error'));
+    if (post.status !== 'published' && !post.noDate) {
+      row.append(line(`${post.reason} · ${post.files.join(' + ')}`, 'patreon-post-audience'));
+    }
+
+    const details = document.createElement('details');
+    details.className = 'launch-post-caption';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Caption';
+    details.append(summary, line(post.caption, 'pin-block-text'));
+    row.append(details);
+    list.appendChild(row);
+  });
+
+  // Nothing left that a press could schedule: the button has no job.
+  const open = posts.filter(p => p.status !== 'published' && !p.noDate && !p.past);
+  const btn  = document.getElementById('launchPostsBtn');
+  btn.dataset.types = JSON.stringify(open.map(p => p.key));
+  btn.disabled = !open.length;
+}
+
+/** The "Images are ready" button. */
+async function sendLaunchPosts() {
+  const btn     = document.getElementById('launchPostsBtn');
+  const results = document.getElementById('launchPostsResults');
+  const types   = JSON.parse(btn.dataset.types || '[]');
+  if (!projectId || !types.length || btn.dataset.busy) return;
+  btn.dataset.busy = '1';
+  btn.disabled = true;
+  const label = btn.textContent;
+  results.innerHTML = '';
+  results.style.display = '';
+
+  let failed = 0;
+  for (let i = 0; i < types.length; i++) {
+    btn.textContent = `Working on ${i + 1} of ${types.length}…`;
+    let lines;
+    try {
+      const res  = await fetch('/api/launch-posts.php', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ projectId, type: types[i] }),
+      });
+      const data = await panelJson(res);
+      if (!data.ok) failed++;
+      lines = [[`${data.message}.`, !data.ok]];
+      if (data.warning) lines.push([`${data.warning}.`, false]);
+    } catch (err) {
+      failed++;
+      lines = [[`${types[i].replace(/_/g, ' ')}: ${err.message}`, true]];
+    }
+    lines.forEach(([text, isError]) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      if (isError) li.className = 'is-error';
+      results.appendChild(li);
+    });
+  }
+
+  btn.textContent = label;
+  delete btn.dataset.busy;
+  await loadLaunchPosts(projectId);
+  showToast(failed ? `${failed} launch post${failed === 1 ? '' : 's'} could not be scheduled. See the Launch Posts card.`
+                   : 'Launch posts are up to date in the Content app.', failed ? 'error' : 'success');
+}
+
+/** After a Save: scheduled posts follow the dates. Returns what happened, as sentences. */
+async function syncLaunchPosts(id) {
+  if (!id) return [];
+  try {
+    const res  = await fetch('/api/launch-posts.php', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ projectId: id, move: true }),
+    });
+    const data = await panelJson(res);
+    return launchPostNotes(data);
+  } catch (err) {
+    console.error('Launch post sync failed', err);
+    return ['The launch posts could not be checked. Save again to retry.'];
+  }
+}
+
+function launchPostNotes(result) {
+  return [...(result?.moved ?? []).map(m => `${m}.`), ...(result?.warnings ?? [])];
 }
 
 // ── Emails card (sql/059, api/project-emails.php) ───────────────────────────
@@ -2280,6 +2565,15 @@ function buildActionItem(item) {
   const span = document.createElement('span');
   span.className = 'todo-item-text';
   span.textContent = item.title;
+  // A shared campaign task (lib/campaigns.php): one task for every product in it.
+  if (item.campaign) {
+    const tag = document.createElement('span');
+    tag.className = 'action-item-campaign';
+    tag.textContent = `Shared: ${item.campaign}`;
+    tag.title = 'One task for every product in this campaign. Ticking it completes it for all of them.';
+    span.appendChild(document.createElement('br'));
+    span.appendChild(tag);
+  }
 
   label.appendChild(cb);
   label.appendChild(span);
@@ -2434,6 +2728,11 @@ async function setMarketingPromptDone(promptId, done, button) {
   await loadMarketingPrompts(projectId);
 }
 
+/** Asks before Archive (askConfirm(), js/confirm-dialog.js). */
+function confirmArchive(message) {
+  return askConfirm(message, { title: 'Archive this project?', ok: 'Archive' });
+}
+
 async function handleSubmit(e) {
   e.preventDefault();
 
@@ -2446,19 +2745,42 @@ async function handleSubmit(e) {
   }
   clearFieldError(nameInput);
 
-  const status  = document.getElementById('status').value;
+  // Archive is not a column: it saves the card as Done WITHOUT the Definition
+  // of Done or the blocked check (the server honours forceDone and logs the
+  // move as 'admin-forced' in StatusHistory).
+  const forceDone = document.getElementById('status').value === 'Archive';
+  const status  = forceDone ? 'Done' : document.getElementById('status').value;
   const blocked = document.getElementById('blocked').checked;
 
+  if (forceDone) {
+    const gaps = dodMissing('Done', collectDodValues());
+    if (!await confirmArchive('Archive sets this project to Done without the Definition of Done'
+        + (gaps.length ? ` (still missing: ${gaps.join(', ')})` : '')
+        + (blocked ? ', even though it is blocked' : '')
+        + ', marks all of its open action items done in Priorities'
+        + ', and takes it off the grid and board now (it stays Done; find it under Archive). Continue?')) return;
+  }
+
   // Client-side Definition of Done gate (the server enforces the same rules).
-  const missing = dodMissing(status, collectDodValues());
+  // Like the server (api/projects.php), it only asks when the card MOVES into
+  // Review or Done: a card already there (say, an archived Done one still
+  // missing a blurb) must still be able to save its other fields.
+  const missing = (forceDone || status === originalStatus) ? [] : dodMissing(status, collectDodValues());
   if (missing.length) {
     showToast(`Can't set status to ${status} — missing: ${missing.join(', ')}.`, 'error');
     return;
   }
 
   // A blocked card can't move forward — catch it here before saving.
-  if (blocked && kanbanOrder(status) > kanbanOrder(originalStatus)) {
+  if (!forceDone && blocked && kanbanOrder(status) > kanbanOrder(originalStatus)) {
     showToast('This card is blocked. Unblock it before advancing.', 'error');
+    return;
+  }
+
+  if (checkInTouched && document.getElementById('sendCheckIn').checked
+      && !document.getElementById('checkInDays').value) {
+    showToast('Choose how many days after the order to send the check-in message.', 'error');
+    document.getElementById('checkInDays').focus();
     return;
   }
 
@@ -2473,7 +2795,7 @@ async function handleSubmit(e) {
     accessInput.focus();
     return;
   }
-  const revealPlan = isEditMode ? confirmRevealSync() : null;
+  const revealPlan = isEditMode ? await confirmRevealSync() : null;
   if (revealPlan === false) return;
 
   const submitBtn    = document.getElementById('submitBtn');
@@ -2490,6 +2812,7 @@ async function handleSubmit(e) {
     productType:   getProductType() || null,
     landingPage:   document.getElementById('landingPage').value.trim() || null,
     status,
+    ...(forceDone ? { forceDone: true } : {}),
     lane:          document.getElementById('lane').value || null,
     // An Escape Room never has an Etsy release date (the server enforces it too).
     releaseDate:   isEscapeRoomForm() ? null : (document.getElementById('releaseDate').value || null),
@@ -2510,6 +2833,10 @@ async function handleSubmit(e) {
     // Uppercased here as well as server-side so the value the form shows after a
     // save is the value that was sent, not a case-shifted surprise.
     solutionCode: document.getElementById('solutionCode').value.trim().toUpperCase() || null,
+    // A Combo Puzzle's Desk Code (sql/073). Sent only while its field is on
+    // screen or holds a value, so a save of any other type never needs the column.
+    ...(isComboPuzzleType(getProductType()) || document.getElementById('deskCode').value.trim() !== ''
+      ? { deskCode: document.getElementById('deskCode').value.trim().toUpperCase() || null } : {}),
     // '' is meaningful ("no badge"), so it is sent rather than nulled away —
     // the server normalizes an unknown value to the same thing.
     eliminationType: getEliminationType(),
@@ -2525,6 +2852,16 @@ async function handleSubmit(e) {
     // Own guarded UPDATE (sql/067); '' clears one, and Metrics then uses its default.
     followupMessage: document.getElementById('followupMessage').value,
     sevenDayMessage: document.getElementById('sevenDayMessage').value,
+    // Own guarded UPDATE (sql/076), sent only when changed on this page. The
+    // days stay stored while it is off, so turning it back on finds them.
+    ...(checkInTouched ? {
+      sendCheckIn: document.getElementById('sendCheckIn').checked,
+      checkInDays: Number(document.getElementById('checkInDays').value) || null,
+    } : {}),
+    // Own guarded UPDATE (sql/069); '' clears. Sent whatever the Special
+    // box says, so unticking it never strands a hidden value.
+    specialMessage:     document.getElementById('specialMessage').value,
+    specialMessageDate: document.getElementById('specialMessageDate').value,
     canva:       document.getElementById('canva').value.trim()      || null,
     dropbox:     document.getElementById('dropbox').value.trim()    || null,
     mockUps:     document.getElementById('mockUps').value.trim()    || null,
@@ -2533,6 +2870,8 @@ async function handleSubmit(e) {
     // matching what api/details.php stores for that type.
     expansion:   !isEscapeRoomForm() && document.getElementById('expansion').checked,
     hostPack:    !isEscapeRoomForm() && document.getElementById('hostPack').checked,
+    // Add-On (sql/068): its own guarded write on the server.
+    addOn:       !isEscapeRoomForm() && document.getElementById('addOn').checked,
     blog:        document.getElementById('blog').checked,
     email:       document.getElementById('email').checked,
     socialMedia: document.getElementById('socialMedia').checked,
@@ -2551,9 +2890,11 @@ async function handleSubmit(e) {
     specialPage:  document.getElementById('specialPage').value.trim()  || null,
     expansionLink: isEscapeRoomForm() ? null : (document.getElementById('expansionLink').value.trim() || null),
     hostPackLink:  isEscapeRoomForm() ? null : (document.getElementById('hostPackLink').value.trim()  || null),
+    addOnLink:     isEscapeRoomForm() ? null : (document.getElementById('addOnLink').value.trim()     || null),
     // Each pack's own slug for its Etsy SKU (sql/044); null when not ticked.
     expansionSlug: addonSlugValue('expansion'),
     hostPackSlug:  addonSlugValue('hostPack'),
+    addOnSlug:     addonSlugValue('addOn'),
     // The escape room's own fields. Sent for every type, like hostPack — the
     // server stores them unconditionally, and the form only offers them to
     // Escape Room (plus any project already holding a value).
@@ -2582,6 +2923,7 @@ async function handleSubmit(e) {
   // What the server moved when a release date changed — filled in from the
   // project PUT's response, reported in the closing toast.
   let reschedule = null;
+  let archive    = null;   // what Archive closed in Priorities (api/projects.php)
   // What the server removed because this is an Escape Room (an Etsy date, an
   // Etsy listing, an add-on) — api/details.php names them so the save can say so.
   let clearedForRoom = [];
@@ -2621,6 +2963,8 @@ async function handleSubmit(e) {
       const savedDetail = await detailRes.json().catch(() => ({}));
       clearedForRoom = savedDetail.clearedForEscapeRoom ?? [];
       if (savedDetail.platformsNotSaved) showToast(savedDetail.platformsNotSaved, 'error');
+      if (savedDetail.specialMessageNotSaved) showToast(savedDetail.specialMessageNotSaved, 'error');
+      if (savedDetail.checkInNotSaved) showToast(savedDetail.checkInNotSaved, 'error');
       // An edited Patreon listing is copied to the vault puzzle (api/details.php).
       const vaultPost = savedDetail.vaultPatreonPost;
       if (vaultPost && vaultPost.status !== 'skipped') {
@@ -2631,7 +2975,9 @@ async function handleSubmit(e) {
         method: 'PUT', headers: jsonHeaders, body: JSON.stringify(projectPayload),
       });
       if (!projectRes.ok) throw new Error(await failMsg(projectRes, 'Failed to save project'));
-      reschedule = (await projectRes.json().catch(() => ({}))).reschedule ?? null;
+      const savedProject = await projectRes.json().catch(() => ({}));
+      reschedule = savedProject.reschedule ?? null;
+      archive    = savedProject.archive ?? null;
     } else {
       // Create: the project must exist first (to get its ID), then details.
       const projectRes = await fetch('/api/projects.php', {
@@ -2639,7 +2985,9 @@ async function handleSubmit(e) {
       });
       if (!projectRes.ok) throw new Error(await failMsg(projectRes, 'Failed to save project'));
 
-      const savedProjectId = (await projectRes.json()).projectID;
+      const createdProject = await projectRes.json();
+      const savedProjectId = createdProject.projectID;
+      archive = createdProject.archive ?? null;
       syncId = savedProjectId;
       const detailRes = await fetch(`/api/details.php?id=${savedProjectId}`, {
         method: 'PUT', headers: jsonHeaders, body: JSON.stringify(buildDetailsPayload()),
@@ -2648,6 +2996,8 @@ async function handleSubmit(e) {
       const createdDetail = await detailRes.json().catch(() => ({}));
       clearedForRoom = createdDetail.clearedForEscapeRoom ?? [];
       if (createdDetail.platformsNotSaved) showToast(createdDetail.platformsNotSaved, 'error');
+      if (createdDetail.specialMessageNotSaved) showToast(createdDetail.specialMessageNotSaved, 'error');
+      if (createdDetail.checkInNotSaved) showToast(createdDetail.checkInNotSaved, 'error');
     }
 
     // A new project's stores, now that it (and its Details row) exists.
@@ -2659,6 +3009,11 @@ async function handleSubmit(e) {
     // before the redirect; never throws, so it can't turn a good save into an error.
     const synced = (await syncToSites(syncId)) | (await syncBlog(syncId)) | (await syncQuickCard(syncId))
                  | (await syncReveal(revealPlan));
+    // Instagram launch posts already scheduled follow a moved date. A date the
+    // project save moved was handled there; this catches the rest (a store's own
+    // date, the season). Said in the LAST toast, because each one replaces the
+    // one before it and a post taken off the schedule must not go unseen.
+    const launchNotes = [...launchPostNotes(reschedule?.launchPosts), ...(await syncLaunchPosts(syncId))];
 
     // ── Say what the reschedule moved ────────────────────────────────────
     //
@@ -2676,18 +3031,28 @@ async function handleSubmit(e) {
 
     (reschedule?.warnings ?? []).forEach(w => showToast(w, 'error'));
 
+    // Archive marked the project's open action items done in Priorities.
+    if (archive) {
+      if (archive.warning) showToast(archive.warning, 'error');
+      else showToast(`Archived — marked ${archive.completed} action item${archive.completed === 1 ? '' : 's'} done in Priorities.`, 'success');
+    }
+
     if (clearedForRoom.length) {
       showToast(`Project saved — removed ${clearedForRoom.join(', ')}: escape rooms don’t have ${clearedForRoom.length === 1 ? 'one' : 'these'}.`, 'success');
       setTimeout(() => window.location.href = '/', 3800);
       return;
     }
 
-    if (parts.length) {
+    if (launchNotes.length) {
+      const saved = parts.length ? `Project saved — rescheduled ${parts.join(' and ')}.` : 'Project saved.';
+      showToast(`${saved} ${launchNotes.join(' ')}`, 'success', 7000);
+      setTimeout(() => window.location.href = '/', 7300);
+    } else if (parts.length) {
       showToast(`Project saved — rescheduled ${parts.join(' and ')}.`, 'success');
       setTimeout(() => window.location.href = '/', 3800);
     } else {
       showToast(isEditMode ? 'Project saved!' : 'Project created!', 'success');
-      setTimeout(() => window.location.href = '/', synced ? 3800 : 1500);
+      setTimeout(() => window.location.href = '/', (synced || archive) ? 3800 : 1500);
     }
   } catch (err) {
     console.error(err);
@@ -2716,11 +3081,12 @@ function clearFieldError(input) {
   if (errEl) errEl.remove();
 }
 
-function showToast(message, type = 'info') {
+function showToast(message, type = 'info', ms = 3500) {
   const toast       = document.getElementById('toast');
   toast.textContent = message;
   toast.className   = `toast toast-${type} show`;
-  setTimeout(() => toast.classList.remove('show'), 3500);
+  clearTimeout(showToast.timer);   // an earlier toast's timer must not hide this one
+  showToast.timer = setTimeout(() => toast.classList.remove('show'), ms);
 }
 
 
@@ -2931,7 +3297,8 @@ async function revealCreate() {
 
 async function revealPushCode() {
   const m = revealState.mystery;
-  if (!confirm(revealLockoutWarning(m.prettyCode, revealState.prettyCode, m.status === 'live'))) return;
+  if (!await askConfirm(revealLockoutWarning(m.prettyCode, revealState.prettyCode, m.status === 'live'),
+                        { title: 'Push the code to Reveal?', ok: 'Push to Reveal', danger: m.status === 'live' })) return;
   try {
     await revealPost({ action: 'push', code: true });
     showToast(`Reveal's host code is now ${revealState.prettyCode}.`, 'success');
@@ -2945,7 +3312,8 @@ async function revealPushCode() {
 
 async function revealAdoptCode() {
   const m = revealState.mystery;
-  if (!confirm(`Set this project's Access Code to Reveal's code, ${m.prettyCode}? It is saved straight away.`)) return;
+  if (!await askConfirm(`Set this project's Access Code to Reveal's code, ${m.prettyCode}? It is saved straight away.`,
+                        { title: 'Use Reveal’s code?', ok: 'Use Reveal’s code' })) return;
   try {
     const data = await revealPost({ action: 'adopt' });
     document.getElementById('accessCode').value = data.accessCode;
@@ -2967,7 +3335,7 @@ async function revealAdoptCode() {
  *   - the slug, which is the link itself: OK renames it in Reveal too, Cancel
  *     stops the save, since saving alone would quietly unlink the two.
  */
-function confirmRevealSync() {
+async function confirmRevealSync() {
   const plan = { code: false, slug: false, fromSlug: '' };
   if (!isRevealType(getProductType()) || !revealState?.available || !revealState.linked) return plan;
 
@@ -2977,13 +3345,14 @@ function confirmRevealSync() {
   plan.fromSlug  = revealState.slug;
 
   if (newSlug && newSlug !== revealState.slug) {
-    if (!confirm(`Reveal finds this mystery by its slug. Rename it in Reveal from "${revealState.slug}" to "${newSlug}" too?\n\n`
-               + 'OK saves and renames it there. Cancel stops the save.')) return false;
+    if (!await askConfirm(`Reveal finds this mystery by its slug. Rename it in Reveal from "${revealState.slug}" to "${newSlug}" too?\n\n`
+               + 'Rename and save saves and renames it there. Stop the save keeps everything as it was.',
+               { title: 'Rename it in Reveal?', ok: 'Rename and save', cancel: 'Stop the save' })) return false;
     plan.slug = true;
   }
   if (typed && typed !== revealState.code && typed !== m.code && revealCodeFormatOk(typed)) {
-    plan.code = confirm(revealLockoutWarning(m.prettyCode, typed, m.status === 'live')
-      + '\n\nOK saves and changes it in Reveal. Cancel saves here only.');
+    plan.code = await askConfirm(revealLockoutWarning(m.prettyCode, typed, m.status === 'live'),
+      { title: 'Change the code in Reveal too?', ok: 'Change it in Reveal', cancel: 'Save here only', danger: m.status === 'live' });
   }
   return plan;
 }
@@ -3119,6 +3488,7 @@ function setSavedListingState(slug, details) {
 // would be off almost always.
 
 const OPEN_LINK_FIELDS = {
+  landingPage:    { button: 'openLandingBtn', label: 'landing page' },
   canva:          { button: 'openCanvaBtn',   label: 'Canva' },
   dropbox:        { button: 'openDropboxBtn', label: 'Dropbox' },
   listing:        { button: 'openEtsyBtn',    label: 'Etsy listing' },
@@ -3126,6 +3496,7 @@ const OPEN_LINK_FIELDS = {
   specialPage:    { button: 'openSpecialBtn',  label: 'Special page' },
   expansionLink:  { button: 'openExpansionBtn', label: 'Expansion pack' },
   hostPackLink:   { button: 'openHostPackBtn',  label: 'Host pack' },
+  addOnLink:      { button: 'openAddOnBtn',     label: 'Add-on' },
 };
 
 /** The value as an openable URL, or '' when it isn't one. */
@@ -3150,7 +3521,7 @@ function renderOpenLinks() {
     if (!input || !button) return;
 
     const url = openableUrl(input.value);
-    button.disabled = url === '';
+    setOpenLink(button, url);
     button.title    = url !== ''
       ? `Open ${url}`
       // No indefinite article: the labels are a mix of consonant and vowel
@@ -3162,13 +3533,27 @@ function renderOpenLinks() {
   });
 }
 
-/** Open one field's URL in a new tab. */
-function openFieldLink(inputId) {
-  const url = openableUrl(document.getElementById(inputId)?.value);
-  if (url === '') return;
-  // noopener: the opened page must not get a handle on this one, which still
-  // has unsaved form state in it.
-  window.open(url, '_blank', 'noopener');
+/**
+ * Point one 🌐 at a URL, or switch it off ('' = off).
+ *
+ * The globes are real links (<a target="_blank" rel="noopener noreferrer">),
+ * not buttons that open a window from script: Safari's pop-up blocker treats
+ * window.open() AND a script-clicked link as pop-ups and drops both without a
+ * word, so the globe did nothing there (2026-12-11, twice). A person clicking
+ * an actual link is never blocked, and it opens in a new tab. noopener keeps
+ * the opened page away from this one, which may hold unsaved edits.
+ */
+function setOpenLink(link, url) {
+  if (!link) return;
+  if (url) {
+    link.href = url;
+    link.removeAttribute('aria-disabled');
+    link.removeAttribute('tabindex');
+  } else {
+    link.removeAttribute('href');
+    link.setAttribute('aria-disabled', 'true');
+    link.setAttribute('tabindex', '-1');
+  }
 }
 
 // ── Landing page + UTM campaign links ────────────────────────────────────────
@@ -3481,6 +3866,7 @@ async function submitLandingPage() {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to create the landing page');
 
     document.getElementById('landingPage').value = data.url;
+    renderOpenLinks();
     utmLinks = Array.isArray(data.links) ? data.links : [];
     renderUtmLinks();
     renderLandingActions();
@@ -3637,7 +4023,7 @@ function showPuzzleVault(type) {
   // reasoning as applyProductType() keeping a saved solution code visible.
   // An Online Puzzle never shows it: it is played on the Puzzle Desk, and the
   // Desk row (renderDeskRow()) is its panel.
-  if (isDeskType(type)) return false;
+  if (isDeskOnlyType(type)) return false;
   return isPuzzleType(type) || !!(vaultState && vaultState.linked);
 }
 
@@ -3937,7 +4323,7 @@ async function runCodeCheck() {
   // open of a puzzle asked the vault about it twice. renderPuzzleVault() asks
   // again once the lookup lands if the box really does differ.
   if (!isEditMode || !vaultLoaded || !typed || typed === savedPuzzleCode || !isPuzzleType(getProductType())
-      || isDeskType(getProductType())) {
+      || isDeskOnlyType(getProductType())) {
     codeCheckSeq++;              // abandon anything still in flight
     codeCheck        = null;
     codeCheckPending = false;
@@ -4357,7 +4743,23 @@ async function loadDeskRow(id) {
  * is linked the Puzzle Code / Solution Code inputs come off the form, as they
  * do for a linked vault puzzle; they stay in the DOM and round-trip on Save.
  */
+/**
+ * A Combo Puzzle's Desk Code field (sql/073): on screen for that type, or
+ * while it holds a saved value; off once the Desk has found the case, when the
+ * Desk panel shows it instead (as a linked vault puzzle's codes come off).
+ */
+function renderDeskCodeField() {
+  const group = document.getElementById('deskCodeGroup');
+  if (!group) return;
+  const input  = document.getElementById('deskCode');
+  const combo  = isComboPuzzleType(getProductType());
+  const linked = combo && !!(deskState && deskState.available !== false && deskState.found
+                 && deskState.code === input.value.trim().toUpperCase());
+  group.style.display = (combo || input.value.trim() !== '') && !linked ? '' : 'none';
+}
+
 function renderDeskRow() {
+  renderDeskCodeField();
   const group = document.getElementById('puzzleDeskGroup');
   if (!group) return;
   const isDesk = isDeskType(getProductType());
@@ -4375,12 +4777,20 @@ function renderDeskRow() {
     statusEl.className   = `puzzle-vault-status${cls ? ' ' + cls : ''}`;
   };
 
-  const typedCode     = document.getElementById('accessCode').value.trim().toUpperCase();
-  const typedSolution = document.getElementById('solutionCode').value.trim().toUpperCase();
+  // A Combo Puzzle's case goes by its Desk Code; its Puzzle Code and Solution
+  // Code belong to its Vault puzzle (the panel above), so neither is used here.
+  const combo         = isComboPuzzleType(getProductType());
+  const codeLabel     = combo ? 'Desk Code' : 'Puzzle Code';
+  const typedCode     = document.getElementById(combo ? 'deskCode' : 'accessCode').value.trim().toUpperCase();
+  const typedSolution = combo ? '' : document.getElementById('solutionCode').value.trim().toUpperCase();
   const code     = (deskState && deskState.code) || typedCode;
   const solution = (deskState && (deskState.solutionCode || deskState.trackerSolutionCode)) || typedSolution;
+  document.getElementById('deskPuzzleCodeLabel').textContent = codeLabel;
   document.getElementById('deskPuzzleCode').textContent   = code || '—';
   document.getElementById('deskSolutionCode').textContent = solution || '—';
+  // A Combo Puzzle's case is solved on the Desk by accusing a suspect; its
+  // Solution Code is the Vault puzzle's (the panel above), so none is shown here.
+  document.getElementById('deskSolutionFact').style.display = combo ? 'none' : '';
 
   // The globe goes straight to this case on the Desk once there is one.
   const page = window.PUZZLE_DESK_PAGE || '';
@@ -4391,11 +4801,12 @@ function renderDeskRow() {
   addBtn.style.display = 'none';
 
   const linked = !!(deskState && deskState.available !== false && deskState.found);
-  setCodeFieldsHidden(linked);
+  // A Combo Puzzle's code fields are its Vault puzzle's; the Vault panel decides those.
+  if (!combo) setCodeFieldsHidden(linked);
 
   if (!isEditMode) {
     setStatus('Not saved yet', 'is-muted');
-    setHint('Save the project first — its case is found on the Desk by its Puzzle Code.', 'form-hint is-muted');
+    setHint(`Save the project first — its case is found on the Desk by its ${codeLabel}.`, 'form-hint is-muted');
     return;
   }
   if (!deskLoaded) {
@@ -4413,10 +4824,10 @@ function renderDeskRow() {
 
   const notes = [];
   if (!deskState.found) {
-    setStatus(deskState.code ? `No case on the Desk with the code ${deskState.code}` : 'No puzzle code yet', 'is-warn');
+    setStatus(deskState.code ? `No case on the Desk with the code ${deskState.code}` : `No ${codeLabel.toLowerCase()} yet`, 'is-warn');
     notes.push(deskState.code
       ? 'Author the case in the Desk admin with this code, then save here.'
-      : 'Set the Puzzle Code and save — the Desk finds this project’s case by it.');
+      : `Set the ${codeLabel} and save — the Desk finds this project’s case by it.`);
   } else if (deskState.listed) {
     setStatus(`Linked — “${deskState.title}” on the Desk`, 'is-ok');
     notes.push(deskState.released || !deskState.releaseDate
@@ -4430,6 +4841,9 @@ function renderDeskRow() {
     notes.push(deskState.valid
       ? 'Not listed yet — List on the Desk copies this project’s name, blurb, store link and release date onto it and lists it.'
       : `It can’t be listed yet: ${deskState.problem}.`);
+  }
+  if (combo && deskState.code && typedCode && deskState.code !== typedCode) {
+    notes.push(`The Desk Code typed (${typedCode}) is not saved yet — save to look it up on the Desk.`);
   }
   if (deskState.found && deskState.solutionCode && typedSolution && deskState.solutionCode !== typedSolution) {
     notes.push(`The Desk’s solution code is ${deskState.solutionCode}, not the ${typedSolution} saved here.`);
@@ -4474,40 +4888,58 @@ async function addToDesk(button) {
 }
 
 // ── Mystery shelf (frenikadevon.com/mystery) ─────────────────────────────────
-// The mystery types' counterpart of the Puzzle Shelf's +. Unlike the puzzle
-// card, the /mystery listing is just Details.mysteryShelf published by
-// api/site-sync.php, so the state is read off the (hidden) checkbox — the saved
-// value — rather than asked of frenikadevon. The + sets the flag and publishes
-// at once; Remove clears it and publishes that.
+// A mystery type is listed there by every Save (api/site-sync.php), so its row
+// is a status line read off the form as it stands. A Simply Creative Games
+// project of another type is listed only once someone presses the +, which sets
+// Details.mysteryShelf (the hidden checkbox) and publishes at once.
 
-function renderMysteryShelf() {
-  const addBtn    = document.getElementById('addToMysteryShelfBtn');
-  const removeBtn = document.getElementById('removeFromMysteryShelfBtn');
-  const hint      = document.getElementById('mysteryShelfHint');
-  if (!addBtn || !removeBtn || !hint) return;
-
-  const on = document.getElementById('mysteryShelf').checked;
-  addBtn.style.display    = 'none';
-  removeBtn.style.display = 'none';
-
-  if (!isEditMode) {
-    hint.textContent = 'Save the project first — then the + adds it to the shelf.';
-    hint.className   = 'form-hint is-muted';
-    return;
-  }
-  if (on) {
-    removeBtn.style.display = '';
-    hint.textContent = 'On the shelf, listed under this project’s Theme from its Etsy release date.';
-    hint.className   = 'form-hint';
-    return;
-  }
-  addBtn.style.display = '';
-  hint.textContent = 'Not on the shelf yet — the + lists it under its Theme. Needs the Etsy Listing, Blurb and a product image.';
-  hint.className   = 'form-hint';
+/** 'etsy' | 'shopify' | '': the store a mystery's card links to. Mirrors mysteryStore() in config/puzzle-vault.php. */
+function mysteryStore() {
+  const list    = getSalesPlatforms() || [];
+  const etsy    = document.getElementById('listing').value.trim() !== '';
+  const shopify = storeLink('shopify') !== '';
+  if (list.includes('shopify') && !list.includes('etsy')) return shopify ? 'shopify' : '';
+  return etsy ? 'etsy' : (shopify ? 'shopify' : '');
 }
 
-/** Put this mystery on the /mystery shelf (on = true) or take it off. */
-async function setMysteryShelf(on, button) {
+/** The Mystery Shelf row's sentence for a project that is listed by its Saves. */
+function mysteryShelfStatus() {
+  const value = id => document.getElementById(id).value.trim();
+  const free  = value('freeOn');
+  if (free) return `Not on the shelf: it’s the free gift for joining the list on /${free}.`;
+
+  const store = mysteryStore();
+  const needs = [];
+  if (isEditMode && !value('slug')) needs.push('a slug');   // a new project gets one from its name
+  if (!store)          needs.push('a store link (the Etsy Listing, or the Shopify link under eCommerce Platforms)');
+  if (!value('blurb')) needs.push('the Blurb');
+  if (needs.length) return `Goes on the shelf when you save it with ${needs.join(', ')}.`;
+
+  const shopifyDate = store === 'shopify'
+    ? storeRowFor('shopify')?.querySelector('[data-k="plannedDate"]').value : '';
+  const date = shopifyDate || value('releaseDate');
+  const days = daysUntil(date);
+  return days !== null && days > 0
+    ? `Every Save lists it. It shows from ${formatDateOnly(date)}, its ${store === 'shopify' ? 'Shopify' : 'Etsy'} release date, under its Theme.`
+    : 'Every Save lists it, under its Theme.';
+}
+
+function renderMysteryShelf() {
+  const addBtn = document.getElementById('addToMysteryShelfBtn');
+  const hint   = document.getElementById('mysteryShelfHint');
+  if (!addBtn || !hint) return;
+
+  const automatic = SITE_MYSTERY_TYPES.includes(canonicalProductType(getProductType()));
+  const listed    = automatic || document.getElementById('mysteryShelf').checked;
+  addBtn.style.display = !listed && isEditMode ? '' : 'none';
+  hint.className       = 'form-hint' + (listed || isEditMode ? '' : ' is-muted');
+  hint.textContent     = listed ? mysteryShelfStatus()
+    : isEditMode ? 'Not on the shelf. The + lists it under its Theme; it needs a store link (Etsy or Shopify) and the Blurb.'
+    : 'Save the project first — then the + adds it to the shelf.';
+}
+
+/** Put a non-mystery type on the /mystery shelf (the +). */
+async function addToMysteryShelf(button) {
   const original = button.textContent;
   button.disabled    = true;
   button.textContent = '…';
@@ -4516,15 +4948,14 @@ async function setMysteryShelf(on, button) {
     const res  = await fetch('/api/mystery-shelf.php', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ projectId, on }),
+      body:    JSON.stringify({ projectId, on: true }),
     });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to update the mystery shelf');
 
     // Mirror it into the checkbox, or the next Save would post the old value back.
-    document.getElementById('mysteryShelf').checked = on;
+    document.getElementById('mysteryShelf').checked = true;
     renderMysteryShelf();
-    if (!on) showToast('Taken off the mystery shelf.', 'success');
     await syncToSites(projectId);   // publishes the change and toasts the outcome
   } catch (err) {
     console.error(err);
@@ -4687,15 +5118,18 @@ ${type}.
 
 Style: Use attached Styling file.
 
-This image will be automatically cropped to several shapes: a tall 3:4 cut
-that keeps only the middle 75% of the width, a 4:5 cut that keeps the middle
-80%, and two wide banners (1.91:1 and 2:1) that keep only the TOP HALF of the
-image. It must look finished and intentional in every one of them. Compose it
-like this:
+This image will be automatically cropped to several shapes: a tall 2:3
+Pinterest pin that keeps only the middle 67% of the width, a 3:4 cut that
+keeps the middle 75%, a 4:5 cut that keeps the middle 80%, and two wide
+banners (1.91:1 and 2:1) that keep only the TOP HALF of the image. It
+must look finished and intentional in every one of them. Compose it like
+this:
 
-1. Put ${words} entirely inside the upper-middle area: between 16% and 84%
+1. Put ${words} entirely inside the upper-middle area: between 25% and 75%
    of the width, and between 4% and 46% of the height. Nothing important may
-   touch or cross those lines. Keep the title large, bold and readable at
+   touch or cross those lines, and the title must not fill that area edge
+   to edge: leave clear background on both sides of it, so the Pinterest pin
+   has a margin around the title. Keep the title large, bold and readable at
    small sizes.
 2. Make the top half a complete, balanced composition on its own. It will be
    used alone as a wide banner.
@@ -4704,8 +5138,9 @@ like this:
    holds no text, no faces and nothing essential. It will be cut off in the
    banners.
 4. Let the background run all the way to every edge with no borders, frames,
-   vignettes or corner decorations. The left and right 12% are trimmed in the
-   tall cuts, so they must be plain continuation of the background.
+   vignettes or corner decorations. The left and right 20% are trimmed or sit
+   at the very edge in the tall cuts (most in the Pinterest pin), so they
+   must be plain continuation of the background.
 5. The only words in the image are ${words}. No other
    lettering, no watermark, no signature, no fake logos, no mock UI.`;
 }
@@ -4802,7 +5237,7 @@ async function uploadProjectImage(file, variant = '') {
     showToast(variant ? 'That crop was replaced.' : 'Image saved and cut to every size.', 'success');
     syncToSites(projectId);   // the new image reaches the websites straight away
     syncBlog(projectId);      // …and the project's blog post, as its featured image
-    saveImagesToDropbox(variant);   // …and the project's Dropbox folder, in Images
+    saveImagesToDropbox(variant);   // …and Dropbox, in the project folder's Images
   } catch (err) {
     console.error(err);
     showToast(err.message, 'error');
@@ -4891,7 +5326,7 @@ async function uploadProjectVideo(file) {
     if (file.size > projectVideo.maxBytes) {
       throw new Error(`That video is ${Math.round(file.size / 1048576)} MB; the limit is ${Math.round(projectVideo.maxBytes / 1048576)} MB.`);
     }
-    if (projectVideo.hasVideo && !confirm(`Replace the video on the sites with "${file.name}"?`)) return;
+    if (projectVideo.hasVideo && !await askConfirm(`Replace the video on the sites with "${file.name}"?`, { title: 'Replace the video?', ok: 'Replace' })) return;
 
     projectVideoBusy = true;
     input.disabled = true;
@@ -4923,7 +5358,8 @@ async function uploadProjectVideo(file) {
 }
 
 async function deleteProjectVideo() {
-  if (!confirm('Take this video off the /puzzles shelf, hello and giveaway pages? The file on frenikadevon.com is deleted.')) return;
+  if (!await askConfirm('Take this video off the /puzzles shelf, hello and giveaway pages? The file on frenikadevon.com is deleted.',
+                        { title: 'Remove the video?', ok: 'Remove', danger: true })) return;
   try {
     const res  = await fetch(`/api/project-video.php?projectId=${projectId}`, { method: 'DELETE' });
     const data = await panelJson(res);
@@ -4974,7 +5410,11 @@ async function saveImagesToDropbox(variant = '') {
 }
 
 async function deleteProjectImage() {
-  if (!confirm('Remove this project’s image and every size cut from it?')) return;
+  if (!await askConfirm('Remove this project’s image and every size cut from it?',
+                        { title: 'Remove the image?', ok: 'Remove', danger: true })) return;
+  const btn = document.getElementById('productImageDeleteBtn');
+  btn.textContent = 'Removing…';
+  btn.disabled = true;
   try {
     const res  = await fetch(`/api/project-image.php?projectId=${projectId}`, { method: 'DELETE' });
     const data = await res.json();
@@ -4984,6 +5424,8 @@ async function deleteProjectImage() {
   } catch (err) {
     showToast(err.message, 'error');
   }
+  btn.textContent = 'Remove';
+  btn.disabled = false;
   renderProjectImage();
   renderHelloFeatured();
   renderQuickCard();
@@ -5044,7 +5486,7 @@ async function featureOnHello(button) {
   const channel  = button.dataset.channel;
   const current  = helloFeatured?.current?.title;
   if (current && !helloFeatured.featured
-      && !confirm(`Replace “${current}” as the featured product on the hello page?`)) return;
+      && !await askConfirm(`Replace “${current}” as the featured product on the hello page?`, { title: 'Replace the featured product?', ok: 'Replace' })) return;
 
   const original = button.textContent;
   button.disabled    = true;
@@ -5163,7 +5605,7 @@ async function addQuickCard(button) {
 }
 
 async function removeQuickCard() {
-  if (!confirm('Take this project off the hello Quick Cards?')) return;
+  if (!await askConfirm('Take this project off the hello Quick Cards?', { title: 'Remove the Quick Card?', ok: 'Remove', danger: true })) return;
   try {
     const res  = await fetch(`/api/hello-quick-cards.php?projectId=${projectId}`, { method: 'DELETE' });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
@@ -5383,8 +5825,9 @@ function platformRowHtml(r) {
   // The globe opens the listing link in a new tab, like the other link
   // fields (openableUrl(): http(s) only); off until the box holds one.
   const url  = openableUrl(r.listingUrl);
-  const open = `<button type="button" class="btn btn-secondary btn-sm btn-open-link" data-open-link${url ? '' : ' disabled'}
-      title="${escapeAttr(url ? `Open ${url}` : `No ${linkLabel} link to open yet`)}" aria-label="Open the ${escapeAttr(linkLabel)} in a new tab">&#127758;</button>`;
+  const open = `<a class="btn btn-secondary btn-sm btn-open-link" data-open-link target="_blank" rel="noopener noreferrer" role="button"
+      ${url ? `href="${escapeAttr(url)}"` : 'aria-disabled="true" tabindex="-1"'}
+      title="${escapeAttr(url ? `Open ${url}` : `No ${linkLabel} link to open yet`)}" aria-label="Open the ${escapeAttr(linkLabel)} in a new tab">&#127758;</a>`;
   return `<div class="reg-row reg-row-platform">
     <select class="form-input form-select" data-k="platformID" aria-label="Platform">${opts}</select>
     <select class="form-input form-select" data-k="role" aria-label="Role">${roles}</select>
@@ -5412,12 +5855,13 @@ function renderOtherPlatforms(rows) {
     }
     return platformRowHtml(r);
   }).join('');
+  renderCompleteBy();   // a Shopify date lives only in its row
 }
 
 /**
  * A row's date or link was typed into: for Etsy / Patreon, write it through to
  * the field it stands for and fire that field's own events, so the countdowns,
- * the history, the Puzzle Complete By label and the DoD all follow.
+ * the history, the Complete By label and the DoD all follow.
  */
 function syncBoundStore(row) {
   const bound = BOUND_STORE_INPUTS[storeRowKey(row)];
@@ -5439,6 +5883,7 @@ function onStoresChanged() {
   applyEscapeRoomFields(canonicalProductType(getProductType()));
   renderReleaseCountdowns();
   renderDodChecklist();
+  renderMysteryShelf();
 }
 
 /**
@@ -5560,14 +6005,9 @@ document.addEventListener('DOMContentLoaded', () => {
       onStoresChanged();
       return;
     }
-    // The globe: open the row's listing link in a new tab. noopener, as for
-    // the other link fields: this page may hold unsaved edits.
-    const openBtn = e.target.closest('[data-open-link]');
-    if (openBtn) {
-      const url = openableUrl(openBtn.closest('.reg-row').querySelector('[data-k="listingUrl"]').value);
-      if (url) window.open(url, '_blank', 'noopener');
-      return;
-    }
+    // The globe is a real link (setOpenLink()), so the browser opens it; an
+    // off one has no href and goes nowhere.
+    if (e.target.closest('[data-open-link]')) return;
     // The pretty-link copy on an Etsy / Patreon row is the old field's button,
     // which still knows whether the saved link would resolve.
     const copy = e.target.closest('[data-copy-pretty]');
@@ -5583,10 +6023,11 @@ document.addEventListener('DOMContentLoaded', () => {
       // Light the globe up only while the box holds an http(s) link.
       const btn = row.querySelector('[data-open-link]');
       const url = openableUrl(e.target.value);
-      btn.disabled = url === '';
+      setOpenLink(btn, url);
       btn.title = url ? `Open ${url}` : (e.target.value.trim() ? 'That value isn’t a link, so there’s nothing to open' : 'No link to open yet');
     }
     if (row && e.target.matches('[data-k="plannedDate"], [data-k="listingUrl"]')) syncBoundStore(row);
+    if (row && e.target.matches('[data-k="plannedDate"]')) renderCompleteBy();
   });
   storeList.addEventListener('change', e => {
     const row = e.target.closest('.reg-row');
@@ -5907,11 +6348,16 @@ async function submitLinkedImport() {
     const skipped = result.skipped || 0;
     let msg = `${n} ${cfg.noun[n === 1 ? 0 : 1]} added to ${cfg.target} under "${savedProjectName}".`;
     if (skipped) msg += ` ${skipped} already there (skipped).`;
+    // Campaign tasks that joined one another product already had (lib/campaigns.php).
+    const joined = result.joined || 0;
+    if (joined) msg += ` ${joined} combined with ${joined === 1 ? 'a campaign task' : 'campaign tasks'} already planned.`;
 
     closeLinkedImportModal();
     showToast(msg, 'success');
-    // What the server corrected (a task's brand, a duration Priorities won't take).
-    (result.warnings || []).slice(0, 5).forEach((w, i) => setTimeout(() => showToast(w, 'info'), 3800 * (i + 1)));
+    // Which campaign tasks were shared or started, then what the server corrected
+    // (a task's brand, a duration Priorities won't take).
+    const notes = (result.campaignNotes || []).concat(result.warnings || []);
+    notes.slice(0, 8).forEach((w, i) => setTimeout(() => showToast(w, 'info'), 3800 * (i + 1)));
     if (linkedImportKind === 'tasks') await loadActionItems(projectId);
     // The calendar's Pinterest entries also fill this project's Pinterest card.
     if (linkedImportKind === 'content' && items.some(i => String(i?.platform || '').toLowerCase() === 'pinterest')) {
@@ -6131,11 +6577,13 @@ async function submitDatesImport(data, raw) {
     if (Array.isArray(result.dates)) renderImportantDates(result.dates);
     else await loadImportantDates(projectId);
     syncBlog(projectId);   // a new blog_tips_post date moves the project's blog post
+    loadLaunchPosts(projectId);   // the PUT also moved a scheduled Coming Soon post
 
     const saved   = result.saved   || 0;
     const cleared = result.cleared || 0;
     let msg = `${saved} date${saved === 1 ? '' : 's'} saved to Important Dates.`;
     if (cleared) msg += ` ${cleared} removed (sent with no date).`;
+    launchPostNotes(result.launchPosts).forEach(n => { msg += ` ${n}`; });
 
     // `patreon_live` IS the Patreon release date, and the server has just
     // written the column from it. Put the same value in the field: a save with
@@ -6179,6 +6627,7 @@ function readPuzzleFile(file) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  wireCheckIn();   // first: init() fills the days a project saved
   init();
   // Repaint the checklist when js/dod.js has the registry's profile map.
   window.addEventListener('dodprofiles', () => renderDodChecklist());
@@ -6210,6 +6659,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // ── Live Definition of Done checklist: repaint on any relevant change ─────────
   const dodForm = document.getElementById('projectForm');
   dodForm.addEventListener('input', renderDodChecklist);
+  dodForm.addEventListener('input', renderMysteryShelf);    // its status reads the listing, blurb, slug and dates
+  dodForm.addEventListener('change', renderMysteryShelf);
   dodForm.addEventListener('change', renderDodChecklist);
 
   // A to-do linked to a field ticks (or un-ticks) as that field is typed.
@@ -6222,8 +6673,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById(id).addEventListener('input', renderReleaseCountdowns);
     document.getElementById(id).addEventListener('change', renderReleaseCountdowns);
   });
-  // Puzzle Complete By only warns while the card hasn't started (Backlog/Next).
-  document.getElementById('status').addEventListener('change', renderPuzzleCompleteBy);
+  // Complete By only warns while the card hasn't started (Backlog/Next).
+  document.getElementById('status').addEventListener('change', renderCompleteBy);
 
   // ── Landing page + UTM campaign links ────────────────────────────────────────
   // Typing or clearing the URL by hand flips which button is offered.
@@ -6282,6 +6733,7 @@ document.addEventListener('DOMContentLoaded', () => {
     scheduleCodeCheck();
   });
   document.getElementById('solutionCode').addEventListener('input', renderPuzzleVault);
+  document.getElementById('deskCode').addEventListener('input', () => { renderDeskRow(); renderDodChecklist(); });
   document.getElementById('puzzleLinkBtn').addEventListener('click', linkPuzzle);
 
   // Ticking Expansion Pack is what reveals its link field, and clearing it hides
@@ -6293,15 +6745,17 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('expansion').addEventListener('change', renderExpansionLink);
   // Same for Host Pack, which has its own checkbox and its own link field.
   document.getElementById('hostPack').addEventListener('change', renderHostPackLink);
+  document.getElementById('addOn').addEventListener('change', renderAddOnLink);
   // A pack slug still on its automatic default follows the project slug (and
   // the name, while the slug is blank); typing in it makes it a choice.
   for (const id of ['slug', 'projectName']) {
     document.getElementById(id).addEventListener('input', () => {
       renderExpansionLink();
       renderHostPackLink();
+      renderAddOnLink();
     });
   }
-  for (const kind of ['expansion', 'hostPack']) {
+  for (const kind of ['expansion', 'hostPack', 'addOn']) {
     document.getElementById(`${kind}Slug`).addEventListener('input', (e) => {
       e.target.dataset.auto = '';
     });
@@ -6332,12 +6786,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // project brings in that type's.
   document.getElementById('isSpecial').addEventListener('change', () => {
     if (isEditMode && projectId) loadProjectTodos(projectId);
+    renderSpecialMessage();
   });
+  renderSpecialMessage();
 
   // ── Open-link buttons ────────────────────────────────────────────────────────
   Object.entries(OPEN_LINK_FIELDS).forEach(([inputId, f]) => {
     document.getElementById(inputId).addEventListener('input', renderOpenLinks);
-    document.getElementById(f.button).addEventListener('click', () => openFieldLink(inputId));
   });
   renderOpenLinks();   // a new project starts with every one of them off
 
@@ -6348,10 +6803,7 @@ document.addEventListener('DOMContentLoaded', () => {
     addToDesk(this);
   });
   document.getElementById('addToMysteryShelfBtn').addEventListener('click', function () {
-    setMysteryShelf(true, this);
-  });
-  document.getElementById('removeFromMysteryShelfBtn').addEventListener('click', function () {
-    setMysteryShelf(false, this);
+    addToMysteryShelf(this);
   });
 
   document.getElementById('productImageInput').addEventListener('change', function () {

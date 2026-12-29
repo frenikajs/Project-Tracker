@@ -1,5 +1,9 @@
 # Etsy revenue on the project form
 
+> **Switched off since September 19, 2026** (`SHOW_PROJECT_REVENUE = false` in `js/project-form.js`): asking
+> Metrics on every form load was timing out the shared host. Read a product's revenue in the Metrics app.
+> Everything below still works if the switch is turned back on.
+
 What a product has actually earned, shown directly under its price history.
 
 ```
@@ -48,7 +52,7 @@ The tracker and Metrics already talked, in one direction. This closes the loop.
         └───────────────────────────────────────────────────────────────────┘
 ```
 
-**`project_ref` IS `Projects.projectID`.** The id travelled to Metrics through the product feed, so
+**`project_ref` IS `Projects.projectID`.** The id traveled to Metrics through the product feed, so
 neither side maintains a mapping table and neither can drift out of step with the other.
 
 ---

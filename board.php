@@ -9,6 +9,7 @@ requireAuthRedirect();
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?= csrfMetaTag() ?>
   <script src="js/csrf.js?v=<?= filemtime(__DIR__ . '/js/csrf.js') ?>"></script>
+  <script src="js/confirm-dialog.js?v=<?= filemtime(__DIR__ . '/js/confirm-dialog.js') ?>"></script>
   <title>Simply's Board</title>
   <link rel="stylesheet" href="css/styles.css?v=<?= filemtime(__DIR__ . '/css/styles.css') ?>">
 </head>
@@ -19,6 +20,7 @@ requireAuthRedirect();
       <h1 class="app-title">Simply's Board</h1>
       <div class="header-actions">
         <button class="btn btn-ghost" onclick="window.location.href='index.php'">Grid View</button>
+        <button class="btn btn-ghost" onclick="window.location.href='ideas.php'">Ideas</button>
         <button class="btn btn-ghost" onclick="window.location.href='metrics.php'">Metrics</button>
         <button class="btn btn-ghost" onclick="window.location.href='registry.php'">Registry</button>
         <button class="btn btn-primary" onclick="window.location.href='project-form.php'">+ New Project</button>

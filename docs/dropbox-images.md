@@ -1,10 +1,12 @@
 # Product images → the project's Dropbox folder
 
-When a product image is uploaded on the project form, the server cuts it to every size (`config/project-images.php`). The form then calls `api/dropbox-images.php`, which saves the files into an **`Images`** folder inside the folder named in the project's **Dropbox** field. The `Images` folder is created if it isn't there yet.
+When a product image is uploaded on the project form, the server cuts it to every size (`config/project-images.php`). The form then calls `api/dropbox-images.php`, which saves the files into an **`Images`** folder inside the folder named in the project's **Dropbox** field (the project's own folder). The `Images` folder is created if it isn't there yet; Dropbox ignores case, so an existing `images` folder is used. (From December 11 to December 16, 2026 they went to the **parent** folder's `Images` instead, which mixed every product of that type in one folder.)
 
-| Upload | Saved to `<Dropbox folder>/Images/` |
+Example: the Dropbox field links to `/Simply Creative/Mysteries/Sweater Heist/View`, so the images go to `/Simply Creative/Mysteries/Sweater Heist/Images`.
+
+| Upload | Saved to `<the Dropbox folder>/Images/` |
 |---|---|
-| A new image | `<slug>-original.<ext>` and `<slug>-<size>.jpg` for every size (square, portrait, poster, share, vault, blog) |
+| A new image | `<slug>-original.<ext>` and `<slug>-<size>.jpg` for every size (square, portrait, poster, share, vault, blog, pinterest) |
 | "Replace this crop" on one size | just `<slug>-<size>.jpg` |
 
 - Files are **overwritten** on the next upload, so the folder always holds the current set.
@@ -26,9 +28,15 @@ A link to a single file is refused by name.
 ## One-time setup
 
 1. Go to <https://www.dropbox.com/developers/apps> → **Create app** → **Scoped access** → **Full Dropbox**. Name it (e.g. "Project Tracker").
-2. On the app's **Permissions** tab, tick **`files.content.write`** and **`sharing.read`**, then **Submit**. (Do this before step 3; a token only carries the scopes that were ticked when it was made.)
+2. On the app's **Permissions** tab, tick **`files.content.write`**, **`files.content.read`**, **`files.metadata.read`** and **`sharing.read`**, then **Submit**. (The two `read` ones are for the launch posts, which take their pictures from the folder: `docs/Launch_Posts_Plan.md`. A login made before December 27, 2026 can only write, so make a new one.) (Do this before step 3; a token only carries the scopes that were ticked when it was made.)
 3. On the **Settings** tab, copy the **App key** and **App secret**.
-4. Run the helper on your own computer:
+4. Run the helper on your own computer. On a Mac, from the project's folder:
+
+   ```bash
+   sh docs/dropbox-refresh-token.sh
+   ```
+
+   On Windows:
 
    ```bash
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Development\Project-Tracker\docs\dropbox-refresh-token.ps1"

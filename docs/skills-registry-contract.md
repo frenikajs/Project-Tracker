@@ -21,7 +21,9 @@ one identical copy per skill) and were rewired:
   post), phase price-change tasks when the product has phases, and the spine from the registry.
 - **Project Data:** `channel` (the product line), `details.season` (key), `details.hook` /
   `details.audience` (all three skills), the leaf product type, and a **fourth `post_drafts` section**
-  with the Threads/Facebook posts as drafts (never Instagram).
+  with the Facebook posts as drafts (never Instagram, and since 2026-12-13 never Threads).
+- **Threads Posts:** every skill also writes `Threads Posts.json` (dated conversation starters,
+  `references/threads-posts.md` in each skill), copied into Project Data as a `threads_posts` section.
 - **Step 7 — Report back:** corrected names, readiness gaps, clashes, giveaway proposal.
 
 ## To add by hand: the three skills in the claude.ai account
@@ -48,6 +50,23 @@ Before writing any file, call the Project Tracker connector's `get_registry` onc
 - For a seasonal game, `get_seasons` gives the season's range, peak holiday and holidays; use the
   season **key** in any JSON.
 - End with a short Registry list of any names you corrected.
+
+## Threads Posts.json (write it on every run)
+
+One more file beside the marketing timeline: the launch's Threads posts, imported in the Content
+Generator (Posts > Import Posts JSON) or the Project Tracker (Import JSON).
+`{"type":"threads_posts","version":"1.0","brand":"Simply Creative Games","platform":"threads","posts":[...]}`,
+each post `{"title","text","scheduled_at":"YYYY-MM-DD HH:MM"}` in Central time.
+
+- 12 to 18 posts on Mondays, Wednesdays and Thursdays at 19:00, one a day, from the launch's tease
+  week to about two weeks after it (to the holiday for a seasonal game).
+- Every post starts an argument people enjoy having, about THIS game: its characters, missions,
+  puzzles and setup. Take a side, or make two sides fight, then ask one question that is easy to answer.
+  Tease the behavior, never a group of people. No asking for likes, tags or "comment YES."
+- Each one teaches something true about the game. At least half name a character or a mission.
+- No spoilers: never the culprit, a clue, a code or an answer, and no solo post about the culprit.
+- 500 characters at most, at most one hashtag. A link goes in a second part, never the post itself:
+  use `"parts": ["the post", {"text": "a short line", "link": "https://..."}]` instead of `text`.
 ```
 
 ### give-high-priority
@@ -70,3 +89,15 @@ Candidates from the registry:
 Name the **engine** each recommendation feeds, respect Freedom Constraint #5, and never write to the
 registry from this skill.
 ```
+
+## Campaigns (2026-12-01)
+
+The eight launch skills in `~/.claude/skills` (puzzle, puzzlebook, onlinepuzzle, immersive,
+mysterygame, onlinemystery, escaperoom, advent) each carry `references/campaigns.md`: before
+`plan_timeline` they call the MCP tool **`get_campaign`** (by `project`, or `product_line` +
+`season` + `launch_date` for a product not imported yet), mark the shared promotion rows with
+`campaign_kind` / `campaign_step` / `campaign_window`, put a row that joins an existing campaign
+task on that task's date (locked, 15 minutes), book filming day next to the campaign's other
+filming days, and name the campaign in the summary. The tracker does the final join on import
+(`lib/priorities-sync.php`, `lib/campaigns.php`). The `marketing-timeline` schema in
+`Internal Applications/schemas` allows the three fields. Full design: `docs/Campaigns_Plan.md`.

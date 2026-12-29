@@ -50,6 +50,8 @@ function schemaHasColumn(PDO $pdo, string $table, string $column, bool $fresh = 
 // writes. It is two lines, and it is the difference between a five-second fix
 // and a dead end.
 const DETAILS_COLUMN_MIGRATIONS = [
+    'sendCheckIn'       => 'sql/076_check_in.sql',
+    'checkInDays'       => 'sql/076_check_in.sql',
     'salesPlatforms'    => 'sql/062_sales_platforms.sql',
     'amazonLink'        => 'sql/062_sales_platforms.sql',
     'shopifyLink'       => 'sql/062_sales_platforms.sql',
@@ -64,6 +66,10 @@ const DETAILS_COLUMN_MIGRATIONS = [
     'earlyReleaseDate'  => 'sql/035_escape_room.sql',
     'earlyReleasePrice' => 'sql/035_escape_room.sql',
     'accessLiveDate'    => 'sql/035_escape_room.sql',
+    'addOn'           => 'sql/068_add_on.sql',
+    'deskCode'        => 'sql/073_combo_puzzle.sql',
+    'addOnLink'       => 'sql/068_add_on.sql',
+    'addOnSlug'       => 'sql/068_add_on.sql',
     'expansionSlug'   => 'sql/044_addon_slugs.sql',
     'hostPackSlug'    => 'sql/044_addon_slugs.sql',
     'notes'           => 'sql/042_notes.sql',

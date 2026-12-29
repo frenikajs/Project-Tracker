@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/auth_check.php';
 requireAuth();
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../lib/linked-db.php';
+require_once __DIR__ . '/../lib/campaigns.php';
 
 header('Content-Type: application/json');
 
@@ -13,7 +14,12 @@ header('Content-Type: application/json');
 // (marketing imports write category = project name — see api/marketing-sync.php and
 // the skill's Marketing Timeline.json).
 //
-// GET  → the project's INCOMPLETE items (priorityID + title only).
+// Campaign tasks (sql/071, lib/campaigns.php) are filed under the CAMPAIGN's
+// name, not the project's, so they are added from CampaignTaskProducts: every
+// open shared task this project is on, with `campaign` = the campaign's name.
+// Ticking one completes it for every product it covers (it is one task).
+//
+// GET  → the project's INCOMPLETE items (priorityID + title, + campaign).
 // PUT  → mark one item complete/incomplete in the Priorities DB.
 //
 // Best-effort: if the Priorities DB is unreachable the endpoint 500s and the form
@@ -57,8 +63,29 @@ if ($method === 'GET') {
 
         foreach ($rows as &$r) {
             $r['itemID'] = (int)$r['itemID'];
+            $r['campaign'] = null;
         }
         unset($r);
+
+        // Shared campaign tasks this project is on (best-effort: a failure here
+        // still shows the project's own tasks).
+        try {
+            $campaign = [];
+            foreach (campaignTasksForProject($pdo, $projectId) as $t) $campaign[(int)$t['priorityID']] = $t['campaignName'];
+            $have = array_column($rows, 'itemID');
+            $ids = array_values(array_diff(array_keys($campaign), $have));
+            if ($ids) {
+                $q = linkedDb('priorities')->prepare('SELECT priorityID AS itemID, item AS title, dueDate FROM Priorities
+                                                       WHERE isCompleted = FALSE AND priorityID IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+                                                       ORDER BY dueDate, priorityID');
+                $q->execute($ids);
+                foreach ($q->fetchAll() as $r) {
+                    $rows[] = ['itemID' => (int)$r['itemID'], 'title' => $r['title'], 'campaign' => $campaign[(int)$r['itemID']]];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('project-action-items campaign tasks: ' . $e->getMessage());
+        }
 
         echo json_encode($rows);
     } catch (PDOException $e) {
@@ -97,13 +124,23 @@ if ($method === 'PUT') {
             exit;
         }
 
-        $stmt = linkedDb('priorities')->prepare("
-            UPDATE Priorities p
-            JOIN Categories c ON c.categoryID = p.categoryID
-            SET p.isCompleted = ?
-            WHERE p.priorityID = ? AND c.category = ?
-        ");
-        $stmt->execute([$completed, $itemId, $projectName]);
+        // A shared campaign task this project is on may be toggled from it too.
+        $isCampaignTask = false;
+        foreach (campaignTasksForProject($pdo, $projectId) as $t) {
+            if ((int)$t['priorityID'] === $itemId) $isCampaignTask = true;
+        }
+        if ($isCampaignTask) {
+            $stmt = linkedDb('priorities')->prepare('UPDATE Priorities SET isCompleted = ? WHERE priorityID = ?');
+            $stmt->execute([$completed, $itemId]);
+        } else {
+            $stmt = linkedDb('priorities')->prepare("
+                UPDATE Priorities p
+                JOIN Categories c ON c.categoryID = p.categoryID
+                SET p.isCompleted = ?
+                WHERE p.priorityID = ? AND c.category = ?
+            ");
+            $stmt->execute([$completed, $itemId, $projectName]);
+        }
 
         echo json_encode(['projectID' => $projectId, 'itemID' => $itemId, 'completed' => (bool)$completed]);
     } catch (PDOException $e) {
