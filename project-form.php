@@ -1331,6 +1331,14 @@ require_once __DIR__ . '/config/reveal.php';
         </div>
       </div>
 
+      <!-- ── Needs You (edit mode only) ──
+           What a person still has to do for this project, from its open
+           Priorities tasks. js/needs-you.js. -->
+      <div class="form-side-card" id="needsYouCard" style="display: none;">
+        <h3 class="info-title">Needs You</h3>
+        <div id="needsYouList"></div>
+      </div>
+
       <div class="form-side-card">
         <div class="form-group">
           <label for="status" class="form-label">Status</label>
@@ -1580,22 +1588,6 @@ require_once __DIR__ . '/config/reveal.php';
         </div>
       </div>
     </div>
-
-      <div class="todos-panel" id="actionItemsPanel" style="display: none;">
-      <div class="todos-panel-inner">
-        <h3 class="todos-panel-title">Action Items</h3>
-
-        <div id="actionItemsLoading" class="loading-state" style="padding: 32px 0;">
-          <div class="spinner"></div>
-          <p>Loading action items...</p>
-        </div>
-
-        <div id="actionItemsContent" style="display: none;">
-          <div id="actionItemsList" class="todos-list"></div>
-          <p class="todos-empty" id="actionItemsEmpty" style="display: none;">No open action items.</p>
-        </div>
-      </div>
-    </div>
     </aside>
     </form>
   </main>
@@ -1767,6 +1759,7 @@ require_once __DIR__ . '/config/reveal.php';
     window.REVEAL_BASE         = <?= json_encode(REVEAL_BASE) ?>;
   </script>
   <script src="js/dod.js?v=<?= filemtime(__DIR__ . '/js/dod.js') ?>"></script>
+  <script src="js/needs-you.js?v=<?= filemtime(__DIR__ . '/js/needs-you.js') ?>"></script>
   <script src="js/project-form.js?v=<?= filemtime(__DIR__ . '/js/project-form.js') ?>"></script>
 </body>
 </html>

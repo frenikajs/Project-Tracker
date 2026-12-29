@@ -22,7 +22,6 @@ require_once __DIR__ . '/config/pretty-links.php';
       <div class="header-actions">
         <button class="btn btn-ghost" onclick="window.location.href='diagnostics.php'">Diagnostics</button>
         <button class="btn btn-secondary" onclick="window.location.href='board.php'">Board</button>
-        <button class="btn btn-secondary" onclick="window.location.href='needs-you.php'">Needs You</button>
         <button class="btn btn-ghost" onclick="window.location.href='ideas.php'">Ideas</button>
         <button class="btn btn-ghost" onclick="window.location.href='metrics.php'">Metrics</button>
         <button class="btn btn-ghost" onclick="window.location.href='links.php'">Links</button>
@@ -134,6 +133,9 @@ require_once __DIR__ . '/config/pretty-links.php';
       <!-- Summary View -->
       <div id="summaryView" style="display: none;">
         <div class="modal-body modal-body-scroll">
+
+          <div class="summary-section-title">Needs You</div>
+          <div class="summary-needs" id="summaryNeedsYou"></div>
 
           <div class="summary-section-title">Project</div>
           <div class="summary-fields">
@@ -344,6 +346,7 @@ require_once __DIR__ . '/config/pretty-links.php';
     window.PRETTY_LINK_BASE = <?= json_encode(PRETTY_LINK_BASE) ?>;
   </script>
   <script src="js/registry-banner.js?v=<?= filemtime(__DIR__ . '/js/registry-banner.js') ?>" defer></script>
+  <script src="js/needs-you.js?v=<?= filemtime(__DIR__ . '/js/needs-you.js') ?>"></script>
   <script src="js/main.js?v=<?= filemtime(__DIR__ . '/js/main.js') ?>"></script>
 </body>
 </html>

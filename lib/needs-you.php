@@ -2,8 +2,8 @@
 /**
  * The hand work behind the automation, read from and written to Priorities.
  *
- *  - needsYouTasks(): every open by-hand task of every product, for the Needs You
- *    page, grouped by NEEDS_YOU_KINDS from how its title reads.
+ *  - needsYouTasks(): one project's open by-hand tasks, for its Needs You list
+ *    (js/needs-you.js), grouped by NEEDS_YOU_KINDS from how each title reads.
  *  - completePostedTasks(): the Content Generator says a post went out
  *    (api/post-published.php) and the task about that post is checked off.
  *  - completePublishedBlogs(): the same for blog posts, asked of the blog.
@@ -12,6 +12,7 @@
 require_once __DIR__ . '/linked-db.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/blog-link.php';
+require_once __DIR__ . '/campaigns.php';   // campaignTasksForProject()
 
 /**
  * kind => [label, regex on the task's title, without its product's name]. First match
@@ -36,10 +37,6 @@ const NEEDS_YOU_KINDS = [
     'other'    => ['Other tasks', '.'],
 ];
 
-/** Openings that put a task on the list even when it belongs to no product in the tracker. */
-const NEEDS_YOU_ANYWHERE = '^(Add the first comment|Verify the landing page|Read the scheduled posts|Review and approve|Import Project Data'
-    . '|Publish the (Etsy listing|Shopify product)|Patreon:|Schedule the .*Patreon posts|Make the Instagram|Blog .*goes live)';
-
 /**
  * What a task's description says when a published post finishes it. The skills
  * write it, as a line of its own:
@@ -51,50 +48,56 @@ const POSTED_MARKER = 'Checks itself off when posted: ';
 const POSTED_LAUNCH_TITLES = ['coming_soon' => 'Coming Soon', 'available_now' => 'Available Now', 'last_call' => 'Last Call'];
 
 /**
- * Every open task a person has to do: all the tasks of the tracker's products and
- * campaigns, plus the NEEDS_YOU_ANYWHERE ones. By kind, then soonest first (undated
- * last): [{itemID, title, description, dueDate, category, brand, projectID, kind, label}].
+ * Every open task a person has to do for one project: its own Priorities tasks (filed
+ * under its name) and the campaign tasks it shares. By kind, then soonest first (undated
+ * last): [{itemID, title, description, dueDate, campaign, kind, label}].
  *
  * A blog post the blog has scheduled finishes its own task, so that task is left out
  * until the day after it was due: still open then, the post did not go out.
  */
-function needsYouTasks(PDO $pdo): array {
-    // Matched here, not in SQL: the two databases' collations differ.
-    $products = [];
-    foreach ($pdo->query('SELECT projectID, projectName FROM Projects') as $p) $products[needsYouPlain((string)$p['projectName'])] = (int)$p['projectID'];
-    $campaign = schemaHasTable($pdo, 'CampaignTasks')
-        ? array_flip($pdo->query('SELECT priorityID FROM CampaignTasks WHERE priorityID IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN)) : [];
+function needsYouTasks(PDO $pdo, int $projectId, string $projectName): array {
+    $shared = needsYouShared($pdo, $projectId);
     $scheduled = [];
     if (blogPostsMigrated($pdo)) {
-        foreach ($pdo->query("SELECT projectID, DATE(blogPostAt) AS day FROM ProjectBlogPosts
-                               WHERE blogPostId IS NOT NULL AND blogPostAt IS NOT NULL AND COALESCE(blogStatus, 'scheduled') IN ('scheduled', 'published')") as $b) {
-            $scheduled[$b['projectID'] . ' ' . $b['day']] = true;
-        }
+        $s = $pdo->prepare("SELECT DATE(blogPostAt) FROM ProjectBlogPosts
+                             WHERE projectID = ? AND blogPostId IS NOT NULL AND blogPostAt IS NOT NULL
+                               AND COALESCE(blogStatus, 'scheduled') IN ('scheduled', 'published')");
+        $s->execute([$projectId]);
+        $scheduled = array_flip($s->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    $rows = linkedDb('priorities')->query(
-        'SELECT p.priorityID AS itemID, p.item AS title, p.description, p.dueDate, p.project AS brand, c.category
+    $in = $shared ? ' OR p.priorityID IN (' . implode(',', array_fill(0, count($shared), '?')) . ')' : '';
+    $q = linkedDb('priorities')->prepare(
+        "SELECT p.priorityID AS itemID, p.item AS title, p.description, p.dueDate
            FROM Priorities p LEFT JOIN Categories c ON c.categoryID = p.categoryID
-          WHERE p.isCompleted = FALSE
-          ORDER BY p.dueDate IS NULL, p.dueDate, p.priority, p.priorityID')->fetchAll();
+          WHERE p.isCompleted = FALSE AND (c.category = ?$in)
+          ORDER BY p.dueDate IS NULL, p.dueDate, p.priority, p.priorityID");
+    $q->execute([$projectName, ...array_keys($shared)]);
     $today = date('Y-m-d');
     // Shown in the order of NEEDS_YOU_KINDS, with the work that follows a launch at the end.
     $last = ['promo', 'after', 'other'];
     $byKind = array_fill_keys([...array_diff(array_keys(NEEDS_YOU_KINDS), $last), ...$last], []);
-    foreach ($rows as $r) {
-        $title = trim((string)preg_replace('/^📌\s*/u', '', (string)$r['title']));
+    foreach ($q->fetchAll() as $r) {
         $r['itemID'] = (int)$r['itemID'];
-        $r['title'] = $title;
-        $r['projectID'] = $products[needsYouPlain((string)$r['category'])] ?? null;
-        if ($r['projectID'] === null && !isset($campaign[$r['itemID']]) && !preg_match('/' . NEEDS_YOU_ANYWHERE . '/iu', $title)) continue;
-        $due = substr((string)$r['dueDate'], 0, 10);
-        $r['dueDate'] = $due ?: null;
-        if ($due >= $today && isset($scheduled[$r['projectID'] . ' ' . $due]) && preg_match('/Blog .*goes live/iu', $title)) continue;
-        $r['kind'] = needsYouKind($title, (string)$r['category']);
+        $r['title'] = trim((string)preg_replace('/^📌\s*/u', '', (string)$r['title']));
+        $r['dueDate'] = substr((string)$r['dueDate'], 0, 10) ?: null;
+        if ($r['dueDate'] >= $today && isset($scheduled[$r['dueDate']]) && preg_match('/Blog .*goes live/iu', $r['title'])) continue;
+        $r['campaign'] = $shared[$r['itemID']] ?? null;
+        $r['kind'] = needsYouKind($r['title'], $projectName);
         $r['label'] = NEEDS_YOU_KINDS[$r['kind']][0];
         $byKind[$r['kind']][] = $r;
     }
     return array_merge(...array_values($byKind));
+}
+
+/** The campaign tasks a project shares: priorityID => campaign name. Best-effort. */
+function needsYouShared(PDO $pdo, int $projectId): array {
+    try {
+        return array_column(campaignTasksForProject($pdo, $projectId), 'campaignName', 'priorityID');
+    } catch (Throwable $e) {
+        error_log('needs-you campaign tasks: ' . $e->getMessage());
+        return [];
+    }
 }
 
 /** The product's name is left out first: "The Sunset Cinema Code" is not about a code. */
@@ -106,12 +109,17 @@ function needsYouKind(string $title, string $product = ''): string {
     return 'other';
 }
 
-/** Check one task off (or put it back). */
-function needsYouComplete(int $itemID, bool $done): bool {
+/** Check one of a project's tasks off, or put it back. False when the task isn't the project's. */
+function needsYouComplete(PDO $pdo, int $projectId, string $projectName, int $itemID, bool $done): bool {
+    $db = linkedDb('priorities');
+    if (!isset(needsYouShared($pdo, $projectId)[$itemID])) {
+        $q = $db->prepare('SELECT 1 FROM Priorities p JOIN Categories c ON c.categoryID = p.categoryID WHERE p.priorityID = ? AND c.category = ?');
+        $q->execute([$itemID, $projectName]);
+        if (!$q->fetchColumn()) return false;
+    }
     $by = prioritiesHasCheckedBy() ? ', checkedBy = ' . ($done ? "'Project Tracker'" : 'NULL') : '';
-    $s = linkedDb('priorities')->prepare("UPDATE Priorities SET isCompleted = ?$by WHERE priorityID = ? AND isCompleted = ?");
-    $s->execute([$done ? 1 : 0, $itemID, $done ? 0 : 1]);
-    return $s->rowCount() > 0;
+    $db->prepare("UPDATE Priorities SET isCompleted = ?$by WHERE priorityID = ? AND isCompleted = ?")->execute([$done ? 1 : 0, $itemID, $done ? 0 : 1]);
+    return true;
 }
 
 function prioritiesHasCheckedBy(): bool {

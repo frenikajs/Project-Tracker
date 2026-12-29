@@ -293,8 +293,8 @@ one file that seeds every app at once. **Choose File** also takes several files 
   Issue Prioritizer app). Items use that app's schedule format
   (`title`, `due_date`, `description`, `category`, `priority`, `goal`, `brand`);
   `brand` maps to the task's Project and categories are created on demand.
-  **Hand tasks** (2026-12-29): tasks a person has to do are listed across products on the **Needs You** page
-  (`needs-you.php`), grouped by how their title reads (`NEEDS_YOU_KINDS` in `lib/needs-you.php`); a title that fits no
+  **Hand tasks** (2026-12-29): tasks a person has to do are listed on the project's **Needs You** list (its
+  summary and its form), grouped by how their title reads (`NEEDS_YOU_KINDS` in `lib/needs-you.php`); a title that fits no
   type goes under Other tasks. The text of a first comment follows the line `First comment to paste:`. A description line
   `Checks itself off when posted: Instagram, May 11, 2027 (starts: <how the caption starts>)` lets the Content app's
   published post complete the task; a `Blog … goes live` task due on its publish day completes once the blog has it.

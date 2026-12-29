@@ -139,7 +139,7 @@ the remaining task). Nothing in Priorities changes without that OK.
 ## 8. Order of work
 
 1. sql/071, `lib/campaigns.php`, and the join step in `lib/priorities-sync.php`.
-2. Project form: campaign tasks in Action Items, and the import toast.
+2. Project form: campaign tasks in Needs You, and the import toast.
 3. Giveaway joining.
 4. `get_campaign` MCP tool.
 5. The eight skills, and the docs.
@@ -162,7 +162,7 @@ Archive).
 ## As built
 
 - `sql/071_campaigns.sql`, `lib/campaigns.php`, the join in `prioritiesImportItems()`
-  (`lib/priorities-sync.php`), campaign tasks on the form's Action Items panel
+  (`lib/priorities-sync.php`), campaign tasks on the form's Needs You list
   (`api/project-action-items.php`, labeled "Shared: <campaign>"), the giveaway join
   (`giveawayJoinCampaign()` in `lib/events-giveaways.php`) and the MCP tool `get_campaign`.
 - A shared task joins only an **open** task, due inside the new item's window; a done task never
