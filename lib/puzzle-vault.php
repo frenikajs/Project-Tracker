@@ -212,6 +212,9 @@ function seedPuzzle(PDO $vault, array $fields): array
 function puzzleVaultCategory(?string $productType, ?string $theme): string
 {
     $type = canonicalProductType(trim((string) $productType));
+    // A Combo Puzzle's Vault page is its printable elimination puzzle, and the
+    // Vault's puzzle_types() has no 'Combo Puzzle'.
+    if (isComboPuzzleType($type)) return 'Elimination Puzzle';
     return isPuzzleType($type) ? $type : trim((string) $theme);
 }
 
@@ -322,6 +325,22 @@ function projectUsingCode(PDO $pdo, ?string $code, int $exceptProjectId = 0): ?a
             'projectId'   => (int) $row['projectID'],
             'projectName' => (string) $row['projectName'],
         ];
+    }
+
+    // A Combo Puzzle's Desk Code (sql/073) is a Vault code too: the Desk admin
+    // makes a Vault row for it, so no other project may claim it either.
+    require_once __DIR__ . '/schema.php';
+    if (schemaHasColumn($pdo, 'Details', 'deskCode')) {
+        $desk = $pdo->prepare(
+            'SELECT p.projectID, p.projectName
+               FROM Details d JOIN Projects p ON p.projectID = d.projectID
+              WHERE UPPER(TRIM(d.deskCode)) = ? AND d.projectID <> ?
+              ORDER BY d.projectID LIMIT 1'
+        );
+        $desk->execute([$code, $exceptProjectId]);
+        if ($row = $desk->fetch()) {
+            return ['projectId' => (int) $row['projectID'], 'projectName' => (string) $row['projectName'], 'deskCode' => true];
+        }
     }
     return null;
 }

@@ -1,4 +1,9 @@
-# Definition of Done — Escape Room
+# Definition of Done — Online Escape Room
+
+> **Online rooms only (Dec 27, 2026).** Escape Room is now a parent type with two
+> children. Everything here is for **Online Escape Room**. A **Printable Escape
+> Room** is a standard product: no Room #, beta or Access Live date, and the
+> ordinary Definition of Done.
 
 Escape Room projects work differently from everything else on the board. A room
 is never sold on Etsy or Patreon, so it has **no** Etsy or Patreon release date,
@@ -17,13 +22,13 @@ MCP connector.
 
 ## Escape Room fields
 
-The form shows these when **Type** is set to **Escape Room**. They are stored
+The form shows these when **Type** is set to **Online Escape Room**. They are stored
 on `Details` (`sql/035_escape_room.sql`), except for Room Page.
 
 | Field (on the form) | Stored as | What it is |
 |---|---|---|
 | **Room #** | `Details.roomNumber` | The room's number in the Metrics app. Must be a whole number of 1 or more, and **each room needs a different one**. The tracker won't save a number another project already uses. There's no limit on how many rooms you can have. |
-| **Room Page** | `Projects.landingPage` | The room's public page. It's the Landing Page field relabelled for rooms, so UTM campaign links work the same way. **Required for every escape room.** |
+| **Room Page** | `Projects.landingPage` | The room's public page. It's the Landing Page field under another name, so UTM campaign links work the same way. **Required for every escape room.** |
 | **Beta Testing Window: Starts / Ends** | `Details.betaStartDate` / `betaEndDate` | When beta users test the room. The end date can't be before the start date. |
 | **Early Release Date** | `Details.earlyReleaseDate` | When the room opens early. |
 | **Early Release Price** | `Details.earlyReleasePrice` | The price during early release. |
@@ -47,8 +52,8 @@ The fields a room doesn't have are hidden for this type:
 
 ### Revenue
 
-Revenue for a room appears in the revenue panel under Price, labelled
-**Room #N revenue**. It shows total revenue and sales, plus this month's
+Revenue for a room appears in the revenue panel under Price, labeled
+**Room #N revenue** (switched off for now; see [project-revenue.md](project-revenue.md)). It shows total revenue and sales, plus this month's
 figures, all pulled live from the Metrics app using the **Room #**:
 
 - The tracker's **Room #** is the room number in Metrics
@@ -113,6 +118,6 @@ server and in the browser.
 - **Create Landing Page** isn't offered for rooms, because nothing generates a
   room page. **Create UTM Links** works as usual once a Room Page is saved.
 - **Metrics' Etsy product list** never includes rooms. Rooms have no Etsy
-  release date, and the feed also excludes the Escape Room type outright.
+  release date, and the feed also excludes the Online Escape Room type outright.
   Rooms reach Metrics through a separate `rooms` list in the same feed
   (`api/released-projects.php`), and their revenue is never Etsy revenue.

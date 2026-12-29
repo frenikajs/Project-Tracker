@@ -6,9 +6,10 @@ form puts it there.
 ```
 Puzzle Shelf
 frenikadevon.com/puzzles  🖼̸
-Scheduled — it appears on the shelf on Sep 12, 2026. It still needs a thumbnail —
-upload one in landing-admin → Puzzle landing page.
+Scheduled — it appears on the shelf on Sep 12, 2026. It still needs a thumbnail.
 ```
+
+> **Three shelves on `/puzzles` (2026-11-15, 2026-11-20).** The **Puzzle Shelf** holds Elimination Puzzles; a **Puzzle Book** goes on the **Puzzle Book Shelf** (`#puzzle-books`, shelf `books`, linking to its Etsy pretty link or else its Amazon KDP / Shopify / TPT link); an **Online Puzzle** or **Combo Puzzle** goes in the **Puzzle Desk** section (`#puzzle-desk`, shelf `desk`, linking to `/go/shopify/<slug>`, no UTM links). `api/site-sync.php` publishes all three on every Save and `api/puzzle-listing.php` takes the `shelf`. Everything below describes the Puzzle Shelf; the other two follow the same rules.
 
 ---
 
@@ -55,16 +56,17 @@ Plus two the row has to be honest about: a **new project** ("save first — the 
 slug") and a **shelf that can't be reached** ("could not check the shelf — …"). In that last case
 the **+ is deliberately withheld**: posting blind could duplicate a card that is already there.
 
-The **+ never comes back** once a card exists. Editing a card is `landing-admin`'s job; a button in
-another app that silently rewrites a live product listing is not something worth building.
+The **+ never comes back** once a card exists. After that, **every Save updates the card** from the
+project (title, link, blurb, type, difficulty, date and image), so the tracker wins over a hand edit
+in `landing-admin`. Change the project, not the card.
 
-### The thumbnail is the one thing this won't do
+### The thumbnail comes from the project's product image
 
-Images are chosen by eye and uploaded by hand. `api/puzzle-listing.php` sends no image and
-frenikadevon stores none, so the reply's `hasImage:false` is what keeps the crossed-out marker on
-screen until you upload one. That marker is drawn (a greyscale 🖼️ with a struck-through bar) rather
-than picked from the emoji set — there is no "crossed-out image" glyph, and 🚫 beside 🖼️ reads as
-two unrelated icons.
+The **+** itself sends no image. **Every Save does** (`api/site-sync.php`), along with every upload
+in the form's Product Image panel: it sends the `square` and `poster` cuts, and the card uses them.
+Until a project has a product image, the reply's `hasImage:false` keeps the crossed-out marker on
+screen. That marker is drawn (a grayscale 🖼️ with a struck-through bar) rather than picked from the
+emoji set — there is no "crossed-out image" glyph, and 🚫 beside 🖼️ reads as two unrelated icons.
 
 ---
 
@@ -78,10 +80,10 @@ Everything comes from what the project already holds. Nothing is typed twice.
 | `slug` | `Projects.slug` |
 | `type` | `Details.eliminationType` — `suspect` / `code` / none |
 | `difficulty` | `Details.difficulty` — one of the five levels, or none |
-| `link` | `Details.listing` (the Etsy listing) |
+| `link` | `Details.listing` (the Etsy listing). A later Save changes it to the `/go/etsy/<slug>` pretty link |
 | `description` | `Details.blurb` |
 | `publishDate` | `Projects.releaseDate` (the Etsy release date) |
-| `image` | *nothing — uploaded by hand* |
+| `image` | *nothing — the next Save sends the product image* |
 
 A missing listing or blurb is refused **by name** ("Add the Etsy Listing and save…"), because each
 lives somewhere different on the form and knowing which one to go and fill in is the whole value of
@@ -112,23 +114,20 @@ would silently rewrite what every older card claims.
 five keys with its own label and star count. **A sixth level means editing both.**
 
 **All five stars are always drawn** — the unearned ones faint rather than absent, because a lone ★
-reads as a one-star *review* where ★ out of five reads as a scale. An unset or unrecognised level
+reads as a one-star *review* where ★ out of five reads as a scale. An unset or unrecognized level
 draws **nothing at all**, deliberately: "ungraded" and "Relaxing" are different claims, and defaulting
-to one star would have the site make the second on its own. Empty is legal, so it is **not** part of
-the Definition of Done.
+to one star would have the site make the second on its own. Empty is legal on the shelf, but an
+Elimination or Combo Puzzle owes a difficulty before **Review** (`config/dod.php`).
 
-**Unlike the elimination type, the dropdown is shown for every product type.** A mystery is as easy
+**Unlike the elimination type, the dropdown is shown for every product type except the printables and
+Digital.** A mystery is as easy
 or hard as a puzzle is, and the value is stored on `Details` for all of them. The shelf is simply the
 only surface that prints it today — that is a fact about who has somewhere to show it, not about who
 may have one.
 
 ### Grading a card that is already on the shelf
 
-The tracker sends the difficulty **when the + adds the card**, and `puzzle-api.php` still refuses to
-overwrite an existing one. So a puzzle listed before this existed — or one whose rating changed after
-launch — is graded in **landing-admin → Puzzle landing page**, which grew the same dropdown. Setting
-it in the tracker afterwards changes nothing on the shelf; that is the same rule the title, blurb and
-Etsy link already follow.
+Set the difficulty on the project and press Save. `api/site-sync.php` sends it with everything else.
 
 ---
 

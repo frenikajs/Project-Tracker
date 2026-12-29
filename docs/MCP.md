@@ -5,14 +5,17 @@ can't: **is a project falling behind**, **has it sat in a column too long**, and
 **what should I work on next**.
 
 Same shape as the Metrics app's connector (`Metrics/mcp.php`), ported to this
-app's MySQL and extended with an analysis layer. It also has **three narrow
-write tools** — a release date, a card's column, the blocked flag — so a
-decision taken in chat reaches the board instead of becoming a discrepancy
-somebody notices weeks later.
+app's MySQL and extended with an analysis layer. It has **27 tools: 16 that read
+and 11 that each make one narrow change** (release dates, a card's column, the
+blocked flag, season and holiday dates, events, giveaways, ideas), so a decision
+taken in chat reaches the app instead of becoming a discrepancy somebody notices
+weeks later.
 
 ---
 
 ## What Claude can ask for
+
+The board tools. The registry, campaign and Idea Board tools are listed further down.
 
 | Tool | Answers |
 |------|---------|
@@ -22,9 +25,10 @@ somebody notices weeks later.
 | `get_next_actions` | **What to work on next**, ranked, with the reasoning and concrete next steps. |
 | `get_project` | One project in full, by ID, slug, or partial name. |
 
-## What Claude can change
+## What Claude can change on the board
 
-Three tools, each doing one job. There is deliberately **no general-purpose
+Three tools, each doing one job. (The other eight write tools cover the registry's dates,
+events, giveaways and ideas, below.) There is deliberately **no general-purpose
 "update project" tool** — CRUD-by-AI is exactly the failure mode that makes a
 board untrustworthy, and the same discipline the Priorities app's `reschedule_*`
 tools follow.
@@ -49,7 +53,7 @@ Four rules make these safe to hand to a model:
    person, the same pattern as `addedBy`/`checkedBy` in the Priorities schema.
 3. **Every response reports the previous value**, and spells out the call that
    would undo it in `undo`. Any single write is reversible in one step.
-4. **Nothing else is writable.** Price, listing, blurb, the DoD flags and the
+4. **Nothing else on a project is writable.** Price, listing, blurb, the DoD flags and the
    puzzle fields stay form-only: they feed Etsy revenue attribution, the
    Definition of Done and the puzzle shelf, so a wrong edit there costs more
    than the convenience. A real need gets its own narrow tool.
@@ -69,7 +73,7 @@ a second host — and comes back as a warning rather than failing the write.
 
 ### `move_status`
 
-`project`, `status` (`Backlog` | `Next` | `In Progress` | `Review` | `Done`),
+`project`, `status` (`Icebox` | `Backlog` | `Next` | `In Progress` | `Review` | `Done`),
 and `force` (default `false`).
 
 Runs the same gate a drag runs: a blocked card can't advance, Review and Done
@@ -157,8 +161,21 @@ The registry (docs/Registry_Spec.md §8) is the list of names every skill must u
 | `mark_event_copy_drafted` | **write** | Record that the event's posts were sent as `post_drafts` (clears it from `get_events(needs_plan)`). |
 | `add_giveaway` | **write** | Create a giveaway Frenika APPROVED: names resolved, dormant channels and a missing MailerLite group refused, share link made from `entry_url`, §11a tasks created. Returns warnings and `undo` (= `set_giveaway_status` cancelled). `dry_run`. |
 | `set_giveaway_status` | **write** | planned → live → drawn → delivered, any → cancelled (lists the open tasks), cancelled → planned; `copy_drafted`. Returns previous and `undo`. |
+| `get_campaign` | read | The seasonal campaign a product belongs to (by `project`, or `product_line` + `season` + `launch_date`): its name, the products in it and its open shared tasks, so a skill plans a timeline that JOINS them (`campaign_kind` / `campaign_step` / `campaign_window` on each item; docs/Campaigns_Plan.md). Needs sql/071. |
 
 After deploying, **remove and re-add the connector in claude.ai** (and restart Claude Desktop / Code) so the new tool list is picked up.
+
+## The Idea Board tools (2026-12-12)
+
+The Idea Board (`ideas.php`, table `Ideas`, sql/075) holds ideas of any kind before they are projects. `lib/ideas.php` is the one writer, used by the page and these tools:
+
+| Tool | Access | Does |
+|---|---|---|
+| `get_ideas` | read | Ideas newest first, with counts per stage. Filter by `stage`, `category` or `search`; used ideas only with `include_used` (or `stage: "used"`). |
+| `add_ideas` | **write** (`tracker:write`) | 1 to 25 ideas: `title` and `category` (product, marketing, business, app, other) required; `notes`, `stage`, and for product ideas `product_type`, `product_line`, `season`. Registry names are checked (an unknown one is refused with a suggestion) and a title already on the board is not added again. Each idea has its own result. `dry_run`. |
+| `update_idea` | **write** | Changes only the fields passed, by idea id or title; `"none"` clears notes, type, line or season. Returns the previous values and the `undo` call. `dry_run`. |
+
+Creating the project, marking an idea used, putting it back and deleting it are buttons on the page, never tools.
 
 ## Deploying
 
@@ -202,13 +219,16 @@ new `config/.htaccess`.
 
 ### 3. Upload
 
+`mcp.php` now uses most of `lib/`, so upload `lib/` and `config/` whole (never the
+local `config/db.php`) rather than picking files:
+
 ```
 .htaccess          (MERGED — re-injects Authorization + routes /.well-known/; REQUIRED)
 mcp.php
 oauth.php
 api/projects.php   (now calls the shared write path — upload it WITH lib/project-write.php)
-lib/               (insights.php, oauth.php, project-write.php)
-config/            (mcp.php + the new .htaccess)
+lib/               (the whole folder)
+config/            (mcp.php, .htaccess and the tracked files; NOT db.php)
 vendor/            (the MCP SDK — with its .htaccess)
 ```
 
@@ -267,11 +287,11 @@ https://projects.frenikadevon.com/mcp.php
 Leave the OAuth Client ID/Secret fields **blank** — the server implements
 Dynamic Client Registration (RFC 7591), so Claude registers itself. Press
 Connect and an approval screen appears, styled like the app: sign in with the
-**normal daily password** (`DDMMYYFS`) and press Allow. There is no second
+**app password** (the one set under Diagnostics > Password) and press Allow. There is no second
 credential to remember, and the connector never sees the password.
 
-The approval screen carries a checkbox — **"Also allow it to change three
-things"**, ticked by default — which is what grants `tracker:write` alongside
+The approval screen carries a checkbox — **"Also allow it to make
+changes"**, ticked by default — which is what grants `tracker:write` alongside
 `tracker:read`. Untick it to connect read-only.
 
 Access tokens last 1 hour and refresh silently for 30 days.
@@ -327,18 +347,18 @@ Desktop read-only without rotating the token or touching any code.
 - Expired codes and tokens are swept opportunistically on each `oauth.php` hit —
   no cron needed.
 - **Write access is a separate, visible grant.** Reading needs `tracker:read`;
-  the three write tools need `tracker:write` on top, granted by a checkbox on
+  the write tools need `tracker:write` on top, granted by a checkbox on
   the approval screen (web) or by `bridge_scopes` in `config/mcp.php` (Claude
   Code / Desktop). A read-only connection is refused by name, not silently.
 - **What write access is NOT.** Even a fully-granted connection can only change
-  three things — release dates, a card's column, the blocked flag. It can't edit
-  a project's fields, toggle a to-do, delete anything, or create a project. The
+  what a write tool covers: release dates, a card's column, the blocked flag,
+  season and holiday dates, events, giveaways, and ideas. It can't edit a
+  project's other fields, toggle a to-do, delete anything, or create a project. The
   gate a board drag runs still applies, so it cannot push a card into Review
   that isn't ready.
 
 ## Known gap
 
-`config/db.php` still echoes `$e->getMessage()` on a connection failure (a
-pre-existing issue, already listed in `CLAUDE.md`), so a database outage would
-leak the connection string through `mcp.php` too. Fixing it there fixes it
-everywhere.
+The connector doesn't check the Puzzle Vault or the Puzzle Desk when it grades a
+project, so `get_at_risk_projects` can miss those two Definition-of-Done rows. A
+`move_status` call does check them.

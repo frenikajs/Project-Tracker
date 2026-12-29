@@ -48,14 +48,10 @@ there is a toast; the tracker save stands.
 
 ## Definition of Done
 
-`reveal` in the DoD context (`revealDodState()` in `lib/reveal.php`, passed by `projectDodMissing()`):
-the mystery's status, `missing`, or absent when Reveal couldn't be asked (never blocks, like the
-Puzzle Vault).
-
-- **Review:** `Reveal mystery`: a Reveal mystery with this slug exists (any status).
-- **Done:** `Reveal live`: its status is `live`.
-
-The board and the MCP snapshot (`lib/insights.php`) don't ask Reveal; the server checks it on the move.
+**Reveal is an optional add-on and is never part of the Definition of Done (2026-11-30).** The old
+`Reveal mystery` (Review) and `Reveal live` (Done) rows were removed from `config/dod.php` and
+`js/dod.js`, and `projectDodMissing()` no longer asks Reveal. `revealDodState()` is still in
+`lib/reveal.php`, unused by the DoD.
 
 ## Files
 
@@ -76,5 +72,4 @@ $reveal_db_user = '…';
 $reveal_db_pass = '…';
 ```
 
-Without them the panel says "config/db.php on the server has no Reveal database settings" and the
-DoD rows are skipped.
+Without them the panel says "config/db.php on the server has no Reveal database settings".

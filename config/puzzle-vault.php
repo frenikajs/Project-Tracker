@@ -192,6 +192,26 @@ function puzzleBookStore(array $p): array
 }
 
 /**
+ * The store a MYSTERY's public card links to: 'etsy', 'shopify', or '' when it
+ * has no listing on either. Etsy wins when it is listed on both, except when its
+ * eCommerce Platforms name Shopify and not Etsy (an Interactive Mystery is sold
+ * only on Shopify), which leaves out a stale Etsy listing. $p is a Projects +
+ * Details row. Mirrored by mysteryStore() in js/project-form.js.
+ */
+function mysteryStore(array $p): string
+{
+    require_once __DIR__ . '/dod.php';   // dodSalesPlatforms()
+    $list    = dodSalesPlatforms($p) ?? [];
+    $etsy    = trim((string)($p['listing'] ?? '')) !== '';
+    $shopify = trim((string)($p['shopifyLink'] ?? '')) !== '';
+    if (in_array('shopify', $list, true) && !in_array('etsy', $list, true)) return $shopify ? 'shopify' : '';
+    return $etsy ? 'etsy' : ($shopify ? 'shopify' : '');
+}
+
+/** What a mystery with no store link is told it needs (the form says the same). */
+const MYSTERY_STORE_NEED = 'a store link (the Etsy Listing, or the Shopify link under eCommerce Platforms)';
+
+/**
  * The two kinds of elimination puzzle: key => label.
  *
  * THE KEYS ARE frenikadevon's, not ours — they are posted straight across as a

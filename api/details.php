@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/dod.php';          // isPuzzleType()
 require_once __DIR__ . '/../config/puzzle-vault.php'; // PUZZLE_LANDING_PAGE / elimination types
 require_once __DIR__ . '/../config/seasons.php';      // normalizeSeason()
+require_once __DIR__ . '/../config/check-in.php';     // CHECK_IN_DAYS
 require_once __DIR__ . '/../lib/schema.php';          // schemaDetailsHint()
 require_once __DIR__ . '/../lib/puzzle-vault.php';    // projectUsingCode()
 require_once __DIR__ . '/../lib/reveal.php';          // revealCodeFormatOk() / trackerRevealCodeHolder()
@@ -386,6 +387,42 @@ if ($method === 'PUT') {
             }
         }
 
+        // ── A Combo Puzzle's Desk Code (sql/073) ───────────────────────────
+        //
+        // The Desk case's code, beside the Vault puzzle's accessCode. Touched
+        // only when the key is sent (the import sends it only when the bundle
+        // has it). 3–20 letters, digits or hyphens; never the
+        // same as this project's Puzzle Code (the Desk admin refuses a code a
+        // printable puzzle owns); and one project per code, against every
+        // puzzle's Puzzle Code and every other Desk Code (projectUsingCode()).
+        $deskCode = null;
+        $deskCodeSent = array_key_exists('deskCode', $body);
+        if ($deskCodeSent) {
+            $deskCode = normalizePuzzleCode($body['deskCode'] ?? '');
+            if ($deskCode === '') {
+                $deskCode = null;
+            } else {
+                if (!schemaHasColumn($pdo, 'Details', 'deskCode')) {
+                    detailsBadRequest('The Desk Code was not saved: run sql/073_combo_puzzle.sql (Diagnostics > Database) first.');
+                }
+                if (!preg_match('/^[A-Z0-9][A-Z0-9-]{2,19}$/', $deskCode)) {
+                    detailsBadRequest('The Desk Code must be 3 to 20 letters, digits or hyphens (e.g. ESCAPE-0858), as typed in the Desk admin.');
+                }
+                if ($deskCode === normalizePuzzleCode($accessCode)) {
+                    detailsBadRequest('The Desk Code must differ from the Puzzle Code: the Puzzle Code opens the printable puzzle\'s Vault page, and the Desk admin refuses a code that already belongs to it.');
+                }
+                $claim = projectUsingCode($pdo, $deskCode, $id);
+                if ($claim !== null) {
+                    http_response_code(409);
+                    echo json_encode([
+                        'error'     => 'The code ' . $deskCode . ' is already used by "' . $claim['projectName'] . '". Enter a different Desk Code.',
+                        'claimedBy' => $claim,
+                    ]);
+                    exit;
+                }
+            }
+        }
+
         // ── A Printable Mystery's Access Code is its Reveal host code ───────
         //
         // So it follows Reveal's rule for a new code: 6, 9 or 10 letters or
@@ -661,6 +698,12 @@ if ($method === 'PUT') {
             }
         }
 
+        // The Desk Code, checked above (a set value needs sql/073; clearing one
+        // on a database without the column is a no-op).
+        if ($deskCodeSent && ($deskCode !== null || schemaHasColumn($pdo, 'Details', 'deskCode'))) {
+            $pdo->prepare('UPDATE Details SET deskCode = ? WHERE projectID = ?')->execute([$deskCode, $id]);
+        }
+
         // ── Etsy follow-up messages (sql/067) ───────────────────────────────
         // Message 1 (thank-you) and Message 2 (7-day check-in) that Metrics'
         // follow-ups page copies for this product's Etsy orders, matched by
@@ -680,6 +723,83 @@ if ($method === 'PUT') {
                     ->execute([...array_values($followupCopy), $id]);
             } catch (PDOException $e) {
                 error_log('details: follow-up messages not saved (run sql/067): ' . $e->getMessage());
+            }
+        }
+
+        // ── Send Check-In Message (sql/076) ─────────────────────────────────
+        // Whether Metrics lists a check-in for this product's orders, and how
+        // many days after the order. Only the keys sent are touched; a null
+        // sendCheckIn goes back to following the type (checkInEnabled()). On
+        // needs a number of days, sent now or already stored. A problem is
+        // reported (`checkInNotSaved`), never a failed save.
+        $checkInNotSaved = null;
+        if (array_key_exists('sendCheckIn', $body) || array_key_exists('checkInDays', $body)) {
+            if (!schemaHasColumn($pdo, 'Details', 'sendCheckIn') || !schemaHasColumn($pdo, 'Details', 'checkInDays')) {
+                $checkInNotSaved = 'The Send Check-In Message setting was not saved: run sql/076_check_in.sql (Diagnostics > Database).';
+            } else {
+                $stmt = $pdo->prepare('SELECT sendCheckIn, checkInDays FROM Details WHERE projectID = ?');
+                $stmt->execute([$id]);
+                $checkIn = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (array_key_exists('sendCheckIn', $body)) {
+                    $checkIn['sendCheckIn'] = $body['sendCheckIn'] === null
+                        ? null : (int)filter_var($body['sendCheckIn'], FILTER_VALIDATE_BOOLEAN);
+                }
+                $daysOk = true;
+                if (array_key_exists('checkInDays', $body)) {
+                    $raw  = $body['checkInDays'];
+                    $days = ($raw === null || $raw === '') ? null : filter_var($raw, FILTER_VALIDATE_INT);
+                    // The stored number stays valid even if the list changes later.
+                    $daysOk = $days === null || in_array($days, CHECK_IN_DAYS, true)
+                           || ($days !== false && $days === (int)$checkIn['checkInDays']);
+                    $checkIn['checkInDays'] = $days;
+                }
+                if (!$daysOk) {
+                    $checkInNotSaved = 'The Send Check-In Message setting was not saved: the days must be one of '
+                                     . implode(', ', CHECK_IN_DAYS) . '.';
+                } elseif ((int)$checkIn['sendCheckIn'] === 1 && $checkIn['checkInDays'] === null) {
+                    $checkInNotSaved = 'The Send Check-In Message setting was not saved: choose how many days after the order to send it.';
+                } else {
+                    $pdo->prepare('UPDATE Details SET sendCheckIn = ?, checkInDays = ? WHERE projectID = ?')
+                        ->execute([$checkIn['sendCheckIn'], $checkIn['checkInDays'], $id]);
+                }
+            }
+        }
+
+        // ── Special Message (sql/069) ───────────────────────────────────────
+        // A special project's one-off Etsy message and its Message Date, which
+        // Metrics lists with every order of this slug from that day on (sent
+        // in api/released-projects.php's `specialMessages`). Only the keys
+        // sent are touched; '' clears. Like the platforms above, a problem is
+        // reported back (`specialMessageNotSaved`) rather than failing a save
+        // that has already written everything else.
+        $specialMessageNotSaved = null;
+        $specialCopy = [];
+        if (array_key_exists('specialMessage', $body)) {
+            $text = trim(str_replace(["\r\n", "\r"], "\n", (string)($body['specialMessage'] ?? '')));
+            $specialCopy['specialMessage'] = $text === '' ? null : mb_substr($text, 0, 5000);
+        }
+        if (array_key_exists('specialMessageDate', $body)) {
+            $raw = trim((string)($body['specialMessageDate'] ?? ''));
+            if ($raw === '') {
+                $specialCopy['specialMessageDate'] = null;
+            } elseif (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+                $specialCopy['specialMessageDate'] = $raw;
+            } else {
+                $specialMessageNotSaved = 'The Special Message Date was not saved: it must be a real date.';
+            }
+        }
+        if ($specialCopy) {
+            $sets = implode(', ', array_map(fn($c) => "$c = ?", array_keys($specialCopy)));
+            try {
+                $pdo->prepare("UPDATE Details SET $sets WHERE projectID = ?")
+                    ->execute([...array_values($specialCopy), $id]);
+            } catch (PDOException $e) {
+                error_log('details: special message not saved (run sql/069): ' . $e->getMessage());
+                // Named only when there was something to keep; clearing a
+                // column that doesn't exist yet loses nothing.
+                if (array_filter($specialCopy, fn($v) => $v !== null)) {
+                    $specialMessageNotSaved = 'The Special Message was not saved: run sql/069_special_message.sql (Diagnostics > Database).';
+                }
             }
         }
 
@@ -738,6 +858,12 @@ if ($method === 'PUT') {
         if ($platformsNotSaved) {
             $saved['platformsNotSaved'] = 'The eCommerce platforms and the Amazon / Shopify / TPT links were not saved: run sql/062_sales_platforms.sql (Diagnostics > Database).';
         }
+        if ($specialMessageNotSaved !== null) {
+            $saved['specialMessageNotSaved'] = $specialMessageNotSaved;
+        }
+        if ($checkInNotSaved !== null) {
+            $saved['checkInNotSaved'] = $checkInNotSaved;
+        }
 
         // ── Patreon listing → the vault puzzle's Patreon post ────────────────
         //
@@ -749,7 +875,7 @@ if ($method === 'PUT') {
         // non-URL listing leaves the vault alone, same as linking does.
         // Best-effort: the save has already succeeded.
         $newPatreon = trim((string) ($patreonListing ?? ''));
-        if ($newPatreon !== $oldPatreonListing && isPuzzleType($productType) && !isDeskType($productType)
+        if ($newPatreon !== $oldPatreonListing && isPuzzleType($productType) && !isDeskOnlyType($productType)
             && normalizePuzzleCode($accessCode) !== '') {
             $saved['vaultPatreonPost'] = syncPuzzlePatreonPost(normalizePuzzleCode($accessCode), $newPatreon);
         }

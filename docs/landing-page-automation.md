@@ -56,7 +56,9 @@ toast warning so an import still succeeds; here a failure is reported and nothin
 
 ## Using it
 
-The controls sit under the **Landing Page** field on the project form. Exactly one button shows at
+**Create Landing Page** sits under the **Landing Page** field on the project form; **Create UTM Links** and the
+links sit in **Project Links & Details**. Importing a bundle that carries the Landing Page JSON creates the page
+too. Exactly one button shows at
 a time:
 
 | Project state | What you see |
@@ -67,17 +69,19 @@ a time:
 | Landing page + links | Neither button — just the links panel, with **Regenerate** |
 
 **Create Landing Page** opens a dialog: upload the `.json` or paste it. Malformed JSON is caught in
-the browser before any network call. On success the URL fills in, the seven links appear, the
+the browser before any network call. On success the URL fills in, the campaign links appear, the
 Definition-of-Done checklist ticks "Landing page", and a toast confirms.
 
 Each link has its own **Copy** button. Copy the one for the channel you're posting to.
 
 **Regenerate** rebuilds every link from the current landing-page URL — use it if the URL changes,
-or after adding a channel to `config/utm.php`. It updates in place; it never duplicates.
+or after giving another platform a UTM source in the registry. It updates in place; it never duplicates.
 
 ### The channels
 
-Per playbook task 5.2. Defined in `config/utm.php`; **adding one is a config edit, not a migration.**
+The registry's active platforms with a **UTM source** (Registry > Platforms & Accounts; `utmChannels()` in
+`config/utm.php`). To add one, fill in a platform's UTM source and medium, then press **Regenerate**. The
+list below is what the registry starts with, and the fallback when it isn't set up.
 
 | Channel (`utm_source`) | `utm_medium` |
 |---|---|
@@ -94,8 +98,8 @@ one medium for everything: they aren't social traffic, and lumping them in makes
 channel" wrong at retro time.
 
 > **Scope note.** The playbook's T-16 task builds 14 links — 7 channels × (Etsy listing + Patreon).
-> This builds the 7 that point at the **landing page**. Links straight to Etsy or Patreon are still
-> yours to make by hand.
+> This builds the ones that point at the **landing page**. For a link straight to a store, use the
+> pretty links (`/go/etsy/<slug>`, [pretty-links.md](pretty-links.md)); add `?utm_source=…` yourself if you need a tag.
 
 ---
 
@@ -162,7 +166,7 @@ permits recording one visit and nothing else.
 
 ---
 
-## Failure behaviour (all deliberate)
+## Failure behavior (all deliberate)
 
 | What breaks | What happens |
 |---|---|

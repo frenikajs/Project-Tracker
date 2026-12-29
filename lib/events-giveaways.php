@@ -376,6 +376,15 @@ function giveawaySave(PDO $pdo, array $d, string $mode = 'strict', string $actor
         $existing = $want !== '' ? giveawayFind($pdo, linkSlugify($want)) : null;
         if ($existing) { $old = $existing; $id = (int)$existing['giveawayID']; }
     }
+    // One giveaway per campaign (docs/Campaigns_Plan.md): an IMPORTED new
+    // giveaway whose product's campaign already has a planned or live giveaway
+    // on the same product line adds the product to that giveaway's prize
+    // instead of making a second giveaway (and a second set of tasks).
+    if (!$old && $mode === 'import' && !$dryRun) {
+        $joined = giveawayJoinCampaign($pdo, $d, $actor, $refreshPage);
+        if ($joined !== null) return $joined;
+    }
+
     $has = fn($k) => array_key_exists($k, $d);
     $get = fn($k, $default = null) => $has($k) ? $d[$k] : ($old[$k] ?? $default);
 
@@ -665,6 +674,70 @@ function giveawaySave(PDO $pdo, array $d, string $mode = 'strict', string $actor
         if ($w = giveawayPageRefresh($row)) $out['warnings'][] = $w;
     }
     return $out;
+}
+
+/**
+ * The product an imported giveaway is about: its linkedProduct, else the first
+ * prize product. Null when neither names a product in the tracker.
+ */
+function giveawayImportProduct(PDO $pdo, array $d): ?int {
+    $names = [];
+    if (!empty($d['linkedProduct'])) $names[] = $d['linkedProduct'];
+    $prize = is_array($d['prize'] ?? null) ? $d['prize'] : [];
+    if (!empty($prize['products']) && is_array($prize['products'])) $names = array_merge($names, $prize['products']);
+    elseif (!empty($prize['product'])) $names[] = $prize['product'];
+    foreach ($names as $n) {
+        $r = registryResolve($pdo, 'product', (string)$n);
+        if ($r['status'] === 'exact') return (int)$r['id'];
+    }
+    return null;
+}
+
+/**
+ * The planned or live giveaway already running in this product's campaign on
+ * its product line (channel), or null. A giveaway's campaign is its linked
+ * product's (else its first prize product's), worked out the same way.
+ */
+function giveawayCampaignMatch(PDO $pdo, int $projectID): ?array {
+    if (!function_exists('campaignForProject')) require_once __DIR__ . '/campaigns.php';
+    $mine = campaignForProject($pdo, $projectID);
+    if (!$mine['ok']) return null;
+    $s = $pdo->prepare("SELECT giveawayID, COALESCE(linkedProjectID, prizeProjectID) AS anchorID FROM Giveaways
+                         WHERE channelID = ? AND status IN ('planned', 'live') AND endDate >= ?
+                         ORDER BY startDate, giveawayID");
+    $s->execute([$mine['channelID'], date('Y-m-d')]);
+    foreach ($s->fetchAll() as $g) {
+        if (!$g['anchorID'] || (int)$g['anchorID'] === $projectID) continue;
+        $theirs = campaignForProject($pdo, (int)$g['anchorID']);
+        if ($theirs['ok'] && $theirs['key'] === $mine['key']) return giveawayRow($pdo, (int)$g['giveawayID']) + ['campaignName' => $mine['name']];
+    }
+    return null;
+}
+
+/** Add an imported giveaway's product to its campaign's giveaway; null when there is none. */
+function giveawayJoinCampaign(PDO $pdo, array $d, string $actor, bool $refreshPage): ?array {
+    $pid = giveawayImportProduct($pdo, $d);
+    if (!$pid) return null;
+    $g = giveawayCampaignMatch($pdo, $pid);
+    if (!$g) return null;
+    $name = $pdo->prepare('SELECT projectName FROM Projects WHERE projectID = ?');
+    $name->execute([$pid]);
+    $product = (string)$name->fetchColumn();
+    $ids = $g['prizeProjectIDs'];
+    $note = "One giveaway per campaign: {$g['campaignName']} already has \"{$g['title']}\" ({$g['startDate']} to {$g['endDate']}), so no new giveaway was made";
+    if (in_array($pid, $ids, true)) {
+        return ['ok' => true, 'id' => (int)$g['giveawayID'], 'saved' => $g, 'previous' => $g, 'joinedCampaign' => true,
+                'warnings' => ["$note; $product is already in its prize."]];
+    }
+    if (count($ids) >= GIVEAWAY_MAX_PRIZES || (count($ids) >= 1 && !schemaHasTable($pdo, 'GiveawayPrizes'))) {
+        return ['ok' => true, 'id' => (int)$g['giveawayID'], 'saved' => $g, 'previous' => $g, 'joinedCampaign' => true,
+                'warnings' => ["$note, but its prize is full, so $product was not added. Add it by hand on Registry > Giveaways if it should be."]];
+    }
+    $ids[] = $pid;
+    $res = giveawaySave($pdo, ['giveawayID' => (int)$g['giveawayID'], 'prizeProjectIDs' => $ids], 'import', $actor, false, $refreshPage);
+    $res['joinedCampaign'] = true;
+    $res['warnings'] = array_merge(["$note; $product was added to its prize."], $res['warnings'] ?? []);
+    return $res;
 }
 
 /** The §11a tasks. Sets planGeneratedAt on success. */

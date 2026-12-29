@@ -325,13 +325,13 @@ function oauth_render_consent(array $client, array $query, string $csrf, bool $l
             <div class="form-group">
               <label class="form-label" for="allow_write">
                 <input type="checkbox" id="allow_write" name="allow_write" value="1" checked>
-                Also allow it to change three things
+                Also allow it to make changes
               </label>
               <p class="form-hint">
-                Release dates, a card's column, and the blocked flag — nothing else.
-                Every change is written to the same history the form writes, marked
-                as made by AI, and each one can be undone in a single step. Untick
-                this to connect read-only.
+                Release dates, a card's column, the blocked flag, season and holiday
+                dates, events, giveaways, and ideas on the Idea Board. It cannot
+                edit or delete anything else. Changes are marked as made by AI.
+                Untick this to connect read-only.
               </p>
             </div>
             <button class="btn btn-primary btn-full" type="submit" name="action" value="approve">Allow access</button>

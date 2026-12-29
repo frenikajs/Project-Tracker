@@ -1008,6 +1008,40 @@ h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-sectio
   flex-shrink: 0;
 }
 
+/* An on/off switch: a checkbox drawn as a track and knob. */
+.switch-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #b9aac4;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch-input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch-input:checked { background: var(--primary); }
+.switch-input:checked::after { transform: translateX(18px); }
+.switch-input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.check-in-days { margin-top: 10px; max-width: 320px; }
+.check-in-days[hidden] { display: none; }
+
 .checkbox-text {
   font-size: 0.875rem;
   font-weight: 500;
@@ -1220,6 +1254,7 @@ h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-sectio
 .toast-success { background: var(--success); color: #fff; }
 .toast-error   { background: var(--error); color: #fff; }
 .toast-info    { background: var(--plum); color: #fff; }
+.toast-warning { background: #b45309; color: #fff; }
 
 /* ── Header actions group ── */
 .header-actions {
@@ -1980,6 +2015,12 @@ h1, h2, h3, h4, .app-title, .results-title, .form-section-title, .summary-sectio
   color: var(--text);
   word-break: break-word;
   line-height: 1.4;
+}
+
+/* A shared campaign task on the Action Items panel (lib/campaigns.php). */
+.action-item-campaign {
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .todo-completed .todo-item-text {
@@ -3185,10 +3226,16 @@ a.btn-puzzle-links {
 
 /* Off unless the field actually holds an http(s) URL — most of these fields are
    "link or notes", so this is a normal resting state, not an error. */
-.btn-open-link:disabled {
+.btn-open-link:disabled,
+.btn-open-link[aria-disabled="true"] {
   opacity: 0.35;
   cursor: not-allowed;
 }
+/* The globes are <a> links (setOpenLink() in js/project-form.js), because
+   Safari blocks a window opened from script. An off one has no href; this
+   stops it reacting to hover or clicks at all. */
+a.btn-open-link { text-decoration: none; }
+a.btn-open-link[aria-disabled="true"] { pointer-events: none; }
 
 /* ── Toggle button (the Blocked flag) ──
    A checkbox wearing a button, the same technique as .segmented-option: the
@@ -3684,7 +3731,7 @@ input[type="month"]::-webkit-date-and-time-value {
   color: var(--text-muted);
 }
 
-/* ── Puzzle Complete By (project form, renderPuzzleCompleteBy()) ─────────── */
+/* ── Complete By (project form, renderCompleteBy()) ─────────── */
 .complete-by {
   font-size: 0.9375rem;
   font-weight: 600;
@@ -3717,6 +3764,13 @@ input[type="month"]::-webkit-date-and-time-value {
 .patreon-post-audience { font-size: 0.75rem; color: var(--text-muted); }
 .patreon-post-audience.is-error { color: var(--error, #dc2626); }
 .blog-post-links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Launch Posts card */
+.launch-post-caption summary { font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; }
+.launch-post-caption .pin-block-text { margin-top: 4px; }
+.launch-posts-btn { width: 100%; margin-top: 12px; }
+.launch-posts-results { margin: 8px 0 0; padding-left: 18px; font-size: 0.8125rem; color: var(--text-secondary); }
+.launch-posts-results .is-error { color: var(--error, #dc2626); }
 .pins-count { font-size: 0.75rem; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
 .pin-block { display: flex; flex-direction: column; gap: 4px; }
 .pin-block-label { flex: 1; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
@@ -3906,3 +3960,109 @@ input[type="month"]::-webkit-date-and-time-value {
 .next-release { display: inline-flex; flex-direction: column; line-height: 1.25; }
 .next-release-platform { font-size: 0.78em; color: var(--text-secondary); }
 .next-release.is-past, .next-release.is-past .next-release-platform { color: var(--text-muted); }
+
+/* Registry > Planning (the yearly release plan) */
+.reg-plan-month { margin: 22px 0 8px; font-size: 1.05rem; }
+.reg-plan-table td { vertical-align: top; }
+.reg-plan-actions { white-space: normal; min-width: 150px; }
+.reg-plan-actions .btn { margin: 0 0 4px 4px; }
+.reg-plan-warn { margin: 6px 0 0; padding-left: 18px; font-size: 0.85em; }
+.reg-plan-skipped td { background: var(--bg); color: var(--text-muted); }
+.reg-pill.reg-plan-skip-pill { background: #fff4e5; color: #b45309; font-weight: 600; }
+.reg-lineup-table { margin-bottom: 14px; table-layout: fixed; min-width: 760px; }
+.reg-lineup-table td { vertical-align: top; }
+.reg-lineup-table a { word-break: normal; overflow-wrap: break-word; }
+.reg-pill.reg-lineup-have { background: #e7f6ec; color: #166534; }
+.reg-pill.reg-lineup-missing { background: #fff4e5; color: #b45309; font-weight: 600; }
+.reg-plan-existing { margin: 8px 0 4px; }
+.reg-plan-existing summary { cursor: pointer; color: var(--text-muted); }
+.reg-plan-recheck { list-style: none; padding-left: 0; }
+.reg-plan-table { table-layout: fixed; }
+.reg-plan-table th:nth-child(1) { width: 19%; }
+.reg-plan-table th:nth-child(2), .reg-plan-table th:nth-child(3) { width: 14%; }
+.reg-plan-table th:nth-child(5) { width: 230px; }
+@media (max-width: 760px) { .reg-plan-table { table-layout: auto; } }
+
+/* ── Idea Board (ideas.php, js/ideas.js) ─────────────────────────────────── */
+.idea-filters {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.idea-filters input { flex: 1; min-width: 0; max-width: 420px; }
+.idea-filters select { width: auto; max-width: 220px; }
+
+.idea-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.idea-board[hidden] { display: none; }
+.idea-column { display: flex; flex-direction: column; gap: 8px; }
+.idea-column .board-colhead { margin: 0; font-size: 1rem; font-weight: 600; }
+.idea-column .board-cards {
+  min-height: 160px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.idea-column .board-cards-over { background: var(--primary-light); }
+.idea-column .board-card { cursor: pointer; }
+.idea-empty { margin: 8px 4px; font-size: 0.8125rem; color: var(--text-secondary); }
+
+.idea-title {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: 600 0.9rem/1.3 var(--font-body);
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.idea-notes {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.idea-category { font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
+.idea-category-product { color: var(--primary); }
+.idea-date { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; }
+
+.idea-used { margin-top: 24px; }
+.idea-used summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.idea-used-list { list-style: none; margin: 0; padding: 0; }
+.idea-used-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.idea-used-project { flex: 1; min-width: 140px; font-size: 0.8125rem; color: var(--text-secondary); }
+.idea-used-project a { color: var(--primary); }
+
+.idea-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.idea-actions[hidden] { display: none; }
+.idea-delete { margin-right: auto; }
+
+@media (max-width: 1000px) {
+  .idea-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .idea-board { grid-template-columns: 1fr; }
+  .idea-column .board-cards { min-height: 0; }
+  .idea-filters { flex-direction: column; }
+  .idea-filters input, .idea-filters select { max-width: none; width: 100%; }
+}
+.idea-delete[hidden] { display: none; }

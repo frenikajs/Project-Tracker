@@ -111,7 +111,7 @@ if ($fields['title'] === '') {
 // the JSON's own productType is the better hint when the two disagree.
 $savedType = (string) ($project['productType'] ?? '');
 // An Online Puzzle is played on the Puzzle Desk, never created in the vault here.
-if (isDeskType($savedType) || ($savedType === '' && isDeskType($fields['productType']))) {
+if (isDeskOnlyType($savedType) || ($savedType === '' && isDeskOnlyType($fields['productType']))) {
     http_response_code(409);
     echo json_encode(['error' => 'An Online Puzzle is not created in the Puzzle Vault. Author its case in the Puzzle Desk admin, then use + on the Puzzle Desk row.']);
     exit;

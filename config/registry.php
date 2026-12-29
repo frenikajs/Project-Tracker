@@ -96,7 +96,8 @@ const REGISTRY_READINESS_LABELS = [
 //  - puzzle:  the Puzzle Shelf row and its + (api/puzzle-listing.php). Only an
 //             Elimination Puzzle is ALSO kept up to date on every Save by
 //             api/site-sync.php; for any other type the + is the only way on.
-//  - mystery: the Mystery Shelf row and its + (api/mystery-shelf.php), and
+//  - mystery: the Mystery Shelf row. The mystery types are listed by every
+//             Save; any other type gets a + (api/mystery-shelf.php), and
 //             site-sync publishes it while that flag is on.
 const SHELF_PRODUCT_LINES = [
     'simply-creative-puzzles' => 'puzzle',

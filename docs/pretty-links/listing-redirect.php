@@ -32,7 +32,7 @@
 // config/integrations.php — two copies of one shared secret. Rotate by
 // changing BOTH, in either order; a mismatch shows the not-found page.
 const LISTING_LINK_API   = 'https://projects.frenikadevon.com/api/listing-link.php';
-const LISTING_LINK_TOKEN = 'a1c0d549655b7a6968bb8717789d0373fbc2056b50aea1ae7de3726637163fef';
+const LISTING_LINK_TOKEN = 'CHANGE_ME';
 const LISTING_LINK_TIMEOUT = 4;   // seconds; a click must not hang on a slow tracker
 
 // Where to send someone whose link doesn't resolve. The shop front page is a
@@ -45,7 +45,7 @@ const LISTING_LINK_FALLBACK = 'https://frenikadevon.com/';
 // and written here by `php tools/desk_click_token.php` in the Vault repo —
 // never by hand. Blank = tagged clicks are simply not counted.
 const VAULT_CLICK_API     = 'https://puzzles.frenikadevon.com/go_click.php';
-const VAULT_CLICK_TOKEN = '9aee0a8ea4824290f4489fc68c6845a9d49e6d6cd4690a697b8a4304151b9d23';
+const VAULT_CLICK_TOKEN = 'CHANGE_ME';
 const VAULT_CLICK_TIMEOUT = 2;   // seconds; runs after the visitor has been redirected
 
 // ── Input ────────────────────────────────────────────────────────────────────

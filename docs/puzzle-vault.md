@@ -34,6 +34,12 @@ So three things were true at once and all three were annoying:
 
 ---
 
+## Which types use the vault (2026-11-20, 2026-12-04)
+
+- **Elimination Puzzle** and **Combo Puzzle** are linked to a vault puzzle by `Details.accessCode`, as described below.
+- **Online Puzzle never is.** It is played on the Puzzle Desk: the form shows the Puzzle Desk panel in this panel's place, `api/puzzle-link.php` POST and `api/puzzle-create.php` refuse it (409), the import does not seed a vault row, and a Patreon listing is not copied to the vault. The Desk admin makes the vault row for the case's code itself. The test is `isDeskOnlyType()`.
+- **A Combo Puzzle has two codes:** `accessCode` (this vault puzzle) and `Details.deskCode` (its Desk case). They must differ, and `projectUsingCode()` checks both, so no code is held twice.
+
 ## The match is the code
 
 **A project and a puzzle are matched by the puzzle code and nothing else** — `Details.accessCode`
@@ -159,7 +165,7 @@ linked when some other project's `Details.accessCode` is that code. `projectUsin
 in `lib/puzzle-vault.php` is that query.
 
 It counts **only puzzle-typed projects**. `accessCode` is a shared column; on an Online
-Sequence it is that sequence's own code and never goes near the vault, so a sequence
+Mystery it is that sequence's own code and never goes near the vault, so a sequence
 holding the same string is not a competing claim.
 
 **`api/details.php` refuses the save on the same rule** (409, naming the project that has
@@ -228,7 +234,7 @@ strictly better than whichever single URL was typed into that box by hand.
 All three stay in the DOM — `handleSubmit()` and the Definition of Done checklist both read them,
 and a hidden input still round-trips its value on save. They come back if the vault stops matching,
 and they are only hidden **while the type is still a puzzle**: the panel itself survives a retype
-(so a project can't lose sight of a puzzle it owns), but on an Online Sequence "Access Code" and
+(so a project can't lose sight of a puzzle it owns), but on an Online Mystery "Access Code" and
 "Sequence Link" mean something else entirely and must stay editable.
 
 To change a matched code, change it in the Puzzles admin — or retype the project, edit, and set it
@@ -272,8 +278,8 @@ vault, reached by the code, and it is sold from **one shared shelf** at
   link to that shared page plus the state of this project's card on it. The value is still stored
   (`api/details.php` pins `PUZZLE_LANDING_PAGE` on save), so `Projects.landingPage` keeps meaning
   what it always meant.
-- **Campaign links are generated automatically** rather than by a button, since the page a puzzle
-  points at already exists.
+- **Campaign links are generated when the card lands on the shelf**, since a tagged link shared
+  before that leads to a page the puzzle isn't on yet.
 
 Full flow in [puzzle-shelf.md](puzzle-shelf.md).
 
@@ -293,11 +299,12 @@ Full flow in [puzzle-shelf.md](puzzle-shelf.md).
 | `api/puzzle-sync.php` | The import path, now on the shared `seedPuzzle()` |
 | `project-form.php` / `js/project-form.js` | The panel and both dialogs |
 
-**No migration.** `Details.accessCode` and `Details.solutionCode` already exist (`sql/020`), and
+**Columns:** `Details.accessCode`, `Details.solutionCode` (`sql/020`) and the four `vault…` copy columns
+(`sql/047`);
 nothing is added to the Puzzles DB — including no "linked project" column: adding one would make the
 vault's own admin responsible for a fact the tracker owns, and the code already answers it.
 
-**One thing changed in the Puzzles app itself** (separate deployment, `C:\Development\Puzzles`):
+**One thing changed in the Puzzles app itself** (separate deployment, `~/Development/Puzzles`):
 `renderHintsUsed()` in `assets/js/app.js` no longer prints the hints-used tally after a correct
 solution code. They solved it; the first thing the page says back should be the reveal, not a count
 of the help they took. The line still appears on the **emergency reveal**, where "how far did I get

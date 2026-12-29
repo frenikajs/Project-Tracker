@@ -24,6 +24,13 @@ function projectImagePath(int $projectId, string $variant): string {
 
 /** What the form shows: each size, whether it exists, and a cache-busting stamp. */
 function projectImageInfo(int $projectId): array {
+    // A size added after this image was uploaded (Pinterest, say) is cut from
+    // the stored original here, once, so it appears without a re-upload.
+    if (projectImageUnavailable() === '' && glob(projectImageDir($projectId) . '/original.*')) {
+        foreach (array_keys(PROJECT_IMAGE_VARIANTS) as $key) {
+            if (!is_file(projectImagePath($projectId, $key))) projectImageEnsureVariant($projectId, $key);
+        }
+    }
     $variants = [];
     $any = false;
     foreach (PROJECT_IMAGE_VARIANTS as $key => $v) {

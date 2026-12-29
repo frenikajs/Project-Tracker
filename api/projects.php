@@ -98,7 +98,8 @@ function projectSlugMax($productType): int {
     foreach (LONG_SLUG_TYPES as $long) {
         if (strcasecmp($t, $long) === 0) return PROJECT_SLUG_MAX_LONG;
     }
-    return isDeskType($t) ? PROJECT_SLUG_MAX_LONG : PROJECT_SLUG_MAX;
+    // A Combo Puzzle is sold on Etsy too, so it keeps the Etsy SKU limit.
+    return isDeskOnlyType($t) ? PROJECT_SLUG_MAX_LONG : PROJECT_SLUG_MAX;
 }
 
 // Derive a slug from the project name when none was supplied. A typed slug
@@ -346,6 +347,10 @@ if ($method === 'GET') {
         $cutoff       = date('Y-m-d', strtotime('-' . ARCHIVE_DAYS . ' days'));
         $archivedExpr = "(p.status = 'Done' AND COALESCE(p.releaseDate, d.accessLiveDate) IS NOT NULL"
                       . " AND COALESCE(p.releaseDate, d.accessLiveDate) < ?)";
+        // The form's Archive option (sql/070) archives a Done card at once.
+        if (schemaHasColumn($pdo, 'Projects', 'archivedAt')) {
+            $archivedExpr = "(" . $archivedExpr . " OR (p.status = 'Done' AND p.archivedAt IS NOT NULL))";
+        }
         if ($archived === '1') {
             $wheres[] = $archivedExpr;
             $params[] = $cutoff;
@@ -408,6 +413,8 @@ if ($method === 'POST') {
         $body        = json_decode(file_get_contents('php://input'), true) ?? [];
         $projectName = trim($body['projectName'] ?? '');
         $status      = trim($body['status'] ?? 'Backlog') ?: 'Backlog';
+        $forceDone   = ($status === 'Archive') || (!empty($body['forceDone']) && $status === 'Done');
+        if ($status === 'Archive') $status = 'Done';   // the form's force-Done option
         $releaseDate = etsyReleaseDateFrom($body);
         $patreonReleaseDate = ($body['patreonReleaseDate'] ?? null) ?: null;
         $price       = normalizePrice($body['price'] ?? null);
@@ -454,7 +461,9 @@ if ($method === 'POST') {
         // CHANGED_BY_ADMIN throughout this file: every write here came off the
         // form or the board. The MCP write tools pass 'AI' instead — see
         // lib/project-write.php and sql/032-034.
-        logStatusChange($pdo, $newId, null, $status, $now, CHANGED_BY_ADMIN);
+        logStatusChange($pdo, $newId, null, $status, $now, $forceDone ? CHANGED_BY_ADMIN_FORCED : CHANGED_BY_ADMIN);
+        if ($forceDone) projectSetArchived($pdo, $newId, true);   // sql/070
+        $archiveResult = $forceDone ? completeProjectActionItems([$projectName]) : null;
 
         // Record the initial release date (if any) as the first history entry
         if ($releaseDate !== null) {
@@ -471,10 +480,16 @@ if ($method === 'POST') {
         $row = $stmt->fetch();
         $row['isIncomplete'] = (bool)$row['isIncomplete'];
         $row['blocked']      = (bool)$row['blocked'];
+        if ($archiveResult !== null) $row['archive'] = $archiveResult;
 
         http_response_code(201);
         echo json_encode($row);
     } catch (PDOException $e) {
+        if ($e->getCode() === '23000' && stripos($e->getMessage(), 'slug') !== false) {
+            http_response_code(409);
+            echo json_encode(['error' => "Another project already uses the slug \"$slug\". Pick a different one."]);
+            exit;
+        }
         http_response_code(500);
         echo json_encode(['error' => 'Failed to create project', 'detail' => errorDetail($e)]);
     }
@@ -493,6 +508,12 @@ if ($method === 'PUT') {
         $body        = json_decode(file_get_contents('php://input'), true) ?? [];
         $projectName = trim($body['projectName'] ?? '');
         $status      = trim($body['status'] ?? 'Backlog') ?: 'Backlog';
+        // ARCHIVE (the form's Status select): set the card to Done WITHOUT the
+        // Definition of Done or the blocked check. Sent as status "Archive" or
+        // as Done + forceDone:true; stored as plain Done, and logged in
+        // StatusHistory as 'admin-forced' so the bypass shows on audit.
+        $forceDone = ($status === 'Archive') || (!empty($body['forceDone']) && $status === 'Done');
+        if ($status === 'Archive') $status = 'Done';
         $releaseDate = etsyReleaseDateFrom($body);
         // An Escape Room (or another product sold from its own site) is never
         // on Etsy, so it never keeps an Etsy release date, whatever the caller
@@ -516,7 +537,7 @@ if ($method === 'PUT') {
 
         // Capture the full existing row: release date + price for history logging,
         // and status/blocked/statusChangedAt for the Definition-of-Done gate.
-        $oldRow = $pdo->prepare('SELECT status, releaseDate, patreonReleaseDate, price, blocked, blockedReason, statusChangedAt, lane FROM Projects WHERE projectID = ?');
+        $oldRow = $pdo->prepare('SELECT projectName, status, releaseDate, patreonReleaseDate, price, blocked, blockedReason, statusChangedAt, lane FROM Projects WHERE projectID = ?');
         $oldRow->execute([$id]);
         $existing = $oldRow->fetch();
         if (!$existing) {
@@ -543,7 +564,7 @@ if ($method === 'PUT') {
 
         // A blocked card may not advance until it is unblocked (in this same request
         // or a prior one). Uses the incoming blocked value so unblock+move works.
-        if ($blocked === 1 && $movingForward) {
+        if ($blocked === 1 && $movingForward && !$forceDone) {
             http_response_code(422);
             echo json_encode([
                 'error'   => 'This card is blocked' . ($blockedReason ? ': ' . $blockedReason : '') . '. Unblock it before advancing.',
@@ -560,7 +581,7 @@ if ($method === 'PUT') {
         // asks the Puzzles DB for the vault context when — and only when — the
         // type needs it, and runs config/dod.php. mcp.php's move_status calls
         // the same function, so both surfaces gate on identical rules.
-        if ($status !== $oldStatus && ($status === 'Review' || $status === 'Done')) {
+        if (!$forceDone && $status !== $oldStatus && ($status === 'Review' || $status === 'Done')) {
             $dodFields = [
                 'releaseDate'        => $releaseDate,
                 'patreonReleaseDate' => $patreonReleaseDate,
@@ -637,8 +658,16 @@ if ($method === 'PUT') {
 
         // Log the status transition (drives cycle/lead-time metrics).
         if ($status !== $oldStatus) {
-            logStatusChange($pdo, $id, $oldStatus, $status, $now, CHANGED_BY_ADMIN);
+            logStatusChange($pdo, $id, $oldStatus, $status, $now, $forceDone ? CHANGED_BY_ADMIN_FORCED : CHANGED_BY_ADMIN);
         }
+        // Archive takes the card off the grid and board now; leaving Done
+        // brings it back (sql/070; skipped without the column).
+        if ($forceDone)              projectSetArchived($pdo, $id, true);
+        elseif ($status !== 'Done')  projectSetArchived($pdo, $id, false);
+        // Archive also marks every open action item in Priorities done.
+        $archiveResult = $forceDone
+            ? completeProjectActionItems([$projectName, $existing['projectName'] ?? ''])
+            : null;
 
         // Log the release-date change (covers set, clear, and reschedule)
         if ($oldReleaseDate !== $releaseDate) {
@@ -683,6 +712,7 @@ if ($method === 'PUT') {
         // the user to notice that the Important Dates card changed underneath
         // them. Always present, empty when nothing moved.
         $row['reschedule']   = $reschedule;
+        if ($archiveResult !== null) $row['archive'] = $archiveResult;
         echo json_encode($row);
     } catch (PDOException $e) {
         http_response_code(500);

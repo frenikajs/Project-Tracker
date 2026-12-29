@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/project-dates.php';
 require_once __DIR__ . '/../lib/project-dates.php';   // captureDateOffsets()
 require_once __DIR__ . '/../lib/schema.php';          // schemaProjectDatesHint()
+require_once __DIR__ . '/../lib/launch-posts.php';    // launchPostsMove()
 
 header('Content-Type: application/json');
 
@@ -165,7 +166,12 @@ if ($method === 'PUT') {
              ORDER BY sortOrder ASC, dateValue ASC, dateID ASC'
         );
         $stmt->execute([$projectId]);
-        echo json_encode(['saved' => $saved, 'cleared' => $cleared, 'dates' => $stmt->fetchAll()]);
+        $dates = $stmt->fetchAll();
+        // A Coming Soon post already scheduled follows its email's date
+        // (lib/launch-posts.php). Never throws; nothing scheduled = one query.
+        $launch = launchPostsMove($pdo, $projectId);
+        echo json_encode(['saved' => $saved, 'cleared' => $cleared, 'dates' => $dates,
+                          'launchPosts' => ['moved' => $launch['moved'], 'warnings' => $launch['warnings']]]);
     } catch (PDOException $e) {
         http_response_code(500);
         // Same trap as api/details.php: this writes the columns sql/030 adds,

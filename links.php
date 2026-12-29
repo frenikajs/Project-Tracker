@@ -11,6 +11,7 @@ require_once __DIR__ . '/config/utm.php';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?= csrfMetaTag() ?>
   <script src="js/csrf.js?v=<?= filemtime(__DIR__ . '/js/csrf.js') ?>"></script>
+  <script src="js/confirm-dialog.js?v=<?= filemtime(__DIR__ . '/js/confirm-dialog.js') ?>"></script>
   <title>Links — Project Tracker</title>
   <link rel="stylesheet" href="css/styles.css?v=<?= filemtime(__DIR__ . '/css/styles.css') ?>">
 </head>

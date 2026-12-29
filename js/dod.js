@@ -38,7 +38,7 @@ function kanbanOrder(status) {
 
 // The print-and-solve puzzle types — mirrors PUZZLE_TYPES in config/dod.php
 // (the authoritative copy) and PUZZLE_PRODUCT_TYPES in js/main.js.
-const PUZZLE_TYPES = ['Elimination Puzzle', 'Online Puzzle'];
+const PUZZLE_TYPES = ['Elimination Puzzle', 'Online Puzzle', 'Combo Puzzle'];
 
 // Case-insensitive, because productType is free text set by name on import.
 function isPuzzleType(type) {
@@ -48,7 +48,7 @@ function isPuzzleType(type) {
 // The elimination puzzles specifically - narrower than PUZZLE_TYPES, because
 // the Elimination Type badge describes how THAT puzzle is solved and means
 // nothing on an Online Puzzle. Mirrors isEliminationPuzzleType() in config/dod.php.
-const ELIMINATION_PUZZLE_TYPES = ['Elimination Puzzle'];
+const ELIMINATION_PUZZLE_TYPES = ['Elimination Puzzle', 'Combo Puzzle'];
 
 function isEliminationPuzzleType(type) {
   return ELIMINATION_PUZZLE_TYPES.some(t => t.toLowerCase() === String(type ?? '').toLowerCase());
@@ -57,10 +57,24 @@ function isEliminationPuzzleType(type) {
 // The types played on the Puzzle Desk — mirrors DESK_TYPES / isDeskType() in
 // config/dod.php (the authoritative copy), DESK_PRODUCT_TYPES in js/main.js and
 // js/project-form.js's Desk row.
-const DESK_TYPES = ['Online Puzzle'];
+const DESK_TYPES = ['Online Puzzle', 'Combo Puzzle'];
 
 function isDeskType(type) {
   return DESK_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
+}
+
+// The Combo Puzzle: printable (Puzzle Vault, Details.accessCode) + the same
+// case on the Desk (Details.deskCode). Mirrors isComboPuzzleType() /
+// isDeskOnlyType() in config/dod.php.
+const COMBO_PUZZLE_TYPES = ['Combo Puzzle'];
+
+function isComboPuzzleType(type) {
+  return COMBO_PUZZLE_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
+}
+
+// On the Desk and never in the Vault (the Online Puzzle).
+function isDeskOnlyType(type) {
+  return isDeskType(type) && !isComboPuzzleType(type);
 }
 
 // The type a record falls back on when none is set, and the renames that have
@@ -71,6 +85,9 @@ const DEFAULT_PRODUCT_TYPE = 'Online Mystery';
 
 const PRODUCT_TYPE_ALIASES = {
   'online sequence': 'Online Mystery',
+  'escape room': 'Online Escape Room',   // a parent type since Dec 2026
+  'book': 'Puzzle Book',                 // likewise
+  'scavenger hunt': 'Printable Scavenger Hunt',   // likewise
 };
 
 function canonicalProductType(type) {
@@ -98,7 +115,9 @@ function isRevealType(type) {
 // The escape rooms — a completely different kind of project, with their own
 // Review rules (escapeRoomReviewChecklist() below). Mirrors ESCAPE_ROOM_TYPES /
 // isEscapeRoomType() in config/dod.php. Full criteria: docs/DOD-Escape-Room.md.
-const ESCAPE_ROOM_TYPES = ['Escape Room'];
+// The ONLINE rooms: 'Escape Room' is their parent type now, and a Printable
+// Escape Room is graded as a standard product.
+const ESCAPE_ROOM_TYPES = ['Online Escape Room', 'Escape Room'];
 
 function isEscapeRoomType(type) {
   return ESCAPE_ROOM_TYPES.some(t => t.toLowerCase() === String(type ?? '').toLowerCase());
@@ -125,7 +144,7 @@ function isDigitalType(type) {
 // The puzzle books — cards on the Puzzle Book Shelf of frenikadevon.com/puzzles,
 // with no Special Page, Access Code, Sequence Link or add-ons. Mirrors
 // PUZZLE_BOOK_TYPES / isPuzzleBookType() in config/dod.php.
-const PUZZLE_BOOK_TYPES = ['Book'];
+const PUZZLE_BOOK_TYPES = ['Puzzle Book', 'Book'];
 
 function isPuzzleBookType(type) {
   return PUZZLE_BOOK_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
@@ -361,6 +380,11 @@ function dodReviewChecklistRules(v) {
   // them from the Desk row it has loaded; undefined = not asked, never blocks.
   // Mirrors dodReviewMissing().
   if (isDeskType(v.productType)) {
+    // A Combo Puzzle finds its case by its own Desk Code (sql/073). Only asked
+    // where the value was read (the form sends it; the board's rows don't).
+    if (isComboPuzzleType(v.productType) && v.deskCode !== undefined) {
+      list.push({ label: 'Desk code', met: String(v.deskCode ?? '').trim() !== '' });
+    }
     if (v.deskCase === true || v.deskCase === false) list.push({ label: 'Playable case', met: v.deskCase });
     if (v.deskCard === true || v.deskCard === false) list.push({ label: 'Card art & tagline', met: v.deskCard });
   }
@@ -389,12 +413,7 @@ function dodReviewChecklistRules(v) {
     }
   }
 
-  // A Printable Mystery owes its Reveal mystery. `reveal` is that mystery's
-  // status, 'missing', or undefined/null for "not asked" (no row at all), the
-  // same tri-state the vault uses. Mirrors dodReviewMissing().
-  if (isRevealType(v.productType) && typeof v.reveal === 'string') {
-    list.push({ label: 'Reveal mystery', met: v.reveal !== 'missing' });
-  }
+  // Reveal is an optional add-on, never a DoD row. Mirrors config/dod.php.
   return list;
 }
 
@@ -451,10 +470,6 @@ function dodDoneExtraChecklist(v) {
   if (dodIsOwnSiteProfile(profile)) {
     const live = dodDate(v.accessLiveDate);
     list.push({ label: 'Access live date reached', met: live !== '' && live <= dodToday() });
-  }
-  // The Reveal mystery must be live before Done. Mirrors dodDoneMissing().
-  if (isRevealType(v.productType) && typeof v.reveal === 'string' && v.reveal !== 'missing') {
-    list.push({ label: 'Reveal live', met: v.reveal === 'live' });
   }
   list.push(
     { label: 'Pinterest',    met: dodTruthy(v.pinterest) },

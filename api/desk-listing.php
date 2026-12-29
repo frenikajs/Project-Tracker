@@ -43,31 +43,52 @@ try {
 }
 if (!$project) deskOut(['error' => 'Project not found'], 404);
 
-$code = normalizePuzzleCode($project['accessCode'] ?? '');
+// A Combo Puzzle's case is found by its Desk Code (deskCodeOf()).
+$code = deskCodeOf($project);
 $base = [
     'projectId' => $projectId,
     'code'      => $code,
+    'codeLabel' => deskCodeLabel($project),
+    'combo'     => isComboPuzzleType($project['productType'] ?? null),
     'pageUrl'   => PUZZLE_DESK_PAGE,
     'adminUrl'  => PUZZLE_DESK_ADMIN,
     // The tracker's copy, shown when the Desk has none (or can't be asked).
-    'trackerSolutionCode' => strtoupper(trim((string) ($project['solutionCode'] ?? ''))),
+    // Not for a Combo Puzzle: its Solution Code is its Vault puzzle's answer.
+    'trackerSolutionCode' => isComboPuzzleType($project['productType'] ?? null) ? ''
+                           : strtoupper(trim((string) ($project['solutionCode'] ?? ''))),
 ];
 
 if ($method === 'GET') {
     try {
-        $state = deskCaseState(deskCaseForCode(linkedDb('puzzle'), $code));
+        $vault = linkedDb('puzzle');
+        $row   = deskCaseForCode($vault, $code);
+        $state = deskCaseState($row);
     } catch (Throwable $e) {
         deskOut($base + ['available' => false, 'reason' => linkedDbConfigured('puzzle')
             ? 'the Puzzles database did not answer, or it has no Desk tables yet (run sql/migrate_2026_11_desk.sql there)'
             : 'config/db.php has no Puzzles database settings']);
     }
-    deskOut($base + ['available' => true] + $state + ['needs' => deskListingNeeds($project, $state, $code)]);
+    $needs = deskListingNeeds($project, $state, $code);
+    // A case already live on the Desk under this project's code and slug, made
+    // live in the Desk admin rather than by the button: link it now
+    // (deskCaseAdoptable()). Best-effort, like the Vault's solution-code adoption.
+    $adopted = false;
+    if (isDeskType($project['productType'] ?? '') && deskCaseAdoptable($state, $needs)) {
+        try {
+            deskStampTracker($vault, (int) $row['id'], deskListingFields($project, $projectId)['tracker']);
+            $state   = deskCaseState(deskCaseForCode($vault, $code));
+            $adopted = $state['listed'];
+        } catch (Throwable $e) {
+            // Leave it showing "Not listed yet"; the button still works.
+        }
+    }
+    deskOut($base + ['available' => true] + $state + ['needs' => $needs, 'adopted' => $adopted]);
 }
 
 if ($method !== 'POST') deskOut(['error' => 'Method not allowed'], 405);
 
 if (!isDeskType($project['productType'] ?? '')) {
-    deskOut(['error' => 'Only an Online Puzzle goes on the Puzzle Desk.'], 422);
+    deskOut(['error' => 'Only an Online Puzzle or a Combo Puzzle goes on the Puzzle Desk.'], 422);
 }
 try {
     $vault = linkedDb('puzzle');

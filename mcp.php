@@ -38,6 +38,9 @@ require_once __DIR__ . '/lib/oauth.php';
 require_once __DIR__ . '/lib/insights.php';
 require_once __DIR__ . '/lib/project-write.php';   // the shared write path
 require_once __DIR__ . '/lib/registry-feed.php';   // the registry (docs/Registry_Spec.md §8)
+require_once __DIR__ . '/lib/campaigns.php';       // seasonal campaigns (docs/Campaigns_Plan.md)
+require_once __DIR__ . '/lib/linked-db.php';
+require_once __DIR__ . '/lib/ideas.php';           // the Idea Board (sql/075)
 
 use Mcp\Server\McpServer;
 use Mcp\Server\Transport\Http\FileSessionStore;
@@ -153,7 +156,7 @@ function tracker_write_denied(?string $granted): ?array {
         'ok'    => false,
         'error' => 'This connection has read-only access to the project board. '
                  . 'Nothing was changed. To allow changes, reconnect the Project Tracker '
-                 . 'connector and tick "Also allow it to change three things" on the approval '
+                 . 'connector and tick "Also allow it to make changes" on the approval '
                  . 'screen (or, for Claude Code / Desktop, add "tracker:write" to bridge_scopes '
                  . 'in config/mcp.php).',
         'neededScope'  => OAUTH_SCOPE_WRITE,
@@ -588,6 +591,63 @@ try {
         )
 
         ->tool(
+            'get_campaign',
+            'The seasonal campaign a product belongs to, and the promotion tasks already planned in it. '
+                . 'A campaign is brand + season + year ("Halloween 2026 · Simply Creative Puzzles"); an '
+                . 'Anytime product (or one with no season) is grouped by brand + launch month. Promotion work '
+                . 'is done once per campaign: a Marketing Timeline item with campaign_kind + campaign_step JOINS '
+                . 'an open task with the same step whose dueDate is inside the item\'s campaign_window, instead '
+                . 'of stacking a new one (email and giveaway tasks only within the same productLine; social '
+                . 'tasks brand-wide). Filming days are listed (kind filming) so a new product can book its own '
+                . 'session near them; they are never shared. Call this before load-balancing a timeline: write '
+                . 'a joining row on the existing task\'s dueDate. Pass project (id, slug or name) for a product '
+                . 'in the tracker; for one not imported yet pass product_line, season and launch_date instead. '
+                . 'Each task: kind, step, title, dueDate, productLine, products, status (open / done / deleted). '
+                . 'Read-only.',
+            function (?string $project = null, ?string $product_line = null, ?string $season = null, ?string $launch_date = null) use ($pdo): CallToolResult {
+                if (!campaignsReady($pdo)) return tracker_result(['ok' => false, 'error' => 'Campaigns are not set up: run sql/071_campaigns.sql under Diagnostics > Database.']);
+                $found = null;
+                if ($project !== null && trim($project) !== '') {
+                    $f = findProjectForWrite($pdo, $project);
+                    if ($f['ok']) $found = (int)$f['project']['projectID'];
+                    elseif (($product_line ?? '') === '') return tracker_result($f);
+                }
+                if ($found !== null) {
+                    $c = campaignForProject($pdo, $found, $launch_date);
+                } else {
+                    if (trim((string)$product_line) === '') return tracker_result(['ok' => false, 'error' => 'Pass project, or product_line with season and launch_date.']);
+                    $r = registryResolve($pdo, 'channel', (string)$product_line);
+                    if (!in_array($r['status'], ['exact', 'alias', 'legacy'], true)) {
+                        return tracker_result(['ok' => false, 'error' => "\"$product_line\" is not a product line" . ($r['suggestions'] ? ' (did you mean "' . $r['suggestions'][0] . '"?)' : '') . '.']);
+                    }
+                    $line = campaignLine($pdo, (int)$r['id']);
+                    $key = null;
+                    if ($season !== null && trim($season) !== '') {
+                        $sr = seasonResolve($pdo, $season);
+                        if (!in_array($sr['status'], ['exact', 'alias'], true)) return tracker_result(['ok' => false, 'error' => "\"$season\" is not a season."]);
+                        $key = $sr['key'];
+                    }
+                    $c = $line ? campaignBuild($pdo, $line, $key, $launch_date) : ['ok' => false, 'reason' => 'That product line no longer exists.'];
+                }
+                if (!$c['ok']) return tracker_result(['ok' => false, 'error' => $c['reason']]);
+                $prio = null;
+                $note = null;
+                try { $prio = linkedDb('priorities'); } catch (Throwable $e) { $note = 'Priorities could not be reached, so task status is missing.'; }
+                $out = ['ok' => true, 'productLine' => $c['channelName'], 'launchDate' => $c['launchDate']] + campaignSummary($pdo, $c, $prio);
+                if ($note) $out['note'] = $note;
+                return tracker_result($out);
+            },
+            inputSchema: [
+                'properties' => [
+                    'project'      => ['type' => 'string', 'description' => 'Project id, slug or name, for a product already in the tracker.'],
+                    'product_line' => ['type' => 'string', 'description' => 'The product line (channel), for a product not imported yet.'],
+                    'season'       => ['type' => 'string', 'description' => 'Season key or name (a holiday works); omit or "anytime" to group by launch month.'],
+                    'launch_date'  => ['type' => 'string', 'description' => 'YYYY-MM-DD, the first public release (not Patreon early access).'],
+                ],
+            ]
+        )
+
+        ->tool(
             'get_upcoming_dates',
             'One merged, date-sorted list of everything coming in the next N days (default 120): '
                 . 'season starts and ends and listing windows, holidays, events, Etsy / Patreon / other '
@@ -800,6 +860,91 @@ try {
                     'copy_drafted' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'],
                 ],
                 'required' => ['giveaway'],
+            ]
+        )
+
+        // ── The Idea Board (lib/ideas.php, the same rules as the page). Claude
+        // reads, adds and edits; turning an idea into a project, marking it
+        // used and deleting it are buttons on ideas.php.
+        ->tool(
+            'get_ideas',
+            'The Idea Board: ideas not yet started, newest first, each with its id, title, notes, category '
+                . '(product, marketing, business, app, other), stage (new, exploring, ready, parked), and for a '
+                . 'product idea its product type, product line and season. Filter by stage, category or search '
+                . '(title, notes, type, line, season). Ideas already used (turned into a project, or done) are '
+                . 'left out unless include_used is true or stage is "used"; those carry projectID and '
+                . 'projectName. Look here before proposing new ideas, so none is suggested twice. Read-only.',
+            function (?string $stage = null, ?string $category = null, ?string $search = null, bool $include_used = false) use ($pdo): CallToolResult {
+                return tracker_result(ideasForMcp($pdo, $stage, $category, $search, $include_used));
+            },
+            inputSchema: [
+                'properties' => [
+                    'stage'        => ['type' => 'string', 'enum' => [...array_keys(IDEA_STAGES), IDEA_USED]],
+                    'category'     => ['type' => 'string', 'enum' => array_keys(IDEA_CATEGORIES)],
+                    'search'       => ['type' => 'string'],
+                    'include_used' => ['type' => 'boolean', 'description' => 'Also return ideas already used. Default false.'],
+                ],
+            ]
+        )
+
+        ->tool(
+            'add_ideas',
+            'Save one or more ideas (up to 25) to the Idea Board. Use it when Frenika asks to save, note or '
+                . 'add an idea; do not add ideas Frenika has not asked to keep. Each needs a title and a category. '
+                . 'A product idea can also name its product_type, product_line and season, which must be registry '
+                . 'names (a holiday resolves to its season); an unknown name is refused with a suggestion, so '
+                . 'leave a field out when it is not decided. An idea whose title is already on the board is not '
+                . 'added again. Each idea gets its own result, so one refusal does not lose the others. '
+                . 'dry_run=true writes nothing. Needs write access.',
+            function (array $ideas, bool $dry_run = false) use ($pdo, $granted_scope): CallToolResult {
+                $denied = tracker_write_denied($granted_scope);
+                if ($denied) return tracker_result($denied);
+                return tracker_result(ideasAddFromMcp($pdo, $ideas, $dry_run));
+            },
+            inputSchema: [
+                'properties' => [
+                    'ideas' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                        'title'        => ['type' => 'string', 'description' => 'Short name, up to 150 characters. Becomes the project name later.'],
+                        'category'     => ['type' => 'string', 'enum' => array_keys(IDEA_CATEGORIES)],
+                        'notes'        => ['type' => 'string', 'description' => 'The idea itself: concept, hook, links, why it is worth doing.'],
+                        'stage'        => ['type' => 'string', 'enum' => array_keys(IDEA_STAGES), 'description' => 'Default new.'],
+                        'product_type' => ['type' => 'string', 'description' => 'Product ideas only, e.g. Elimination Puzzle.'],
+                        'product_line' => ['type' => 'string', 'description' => 'Product ideas only, e.g. Simply Creative Puzzles.'],
+                        'season'       => ['type' => 'string', 'description' => 'Product ideas only: a season or holiday name.'],
+                    ], 'required' => ['title', 'category']]],
+                    'dry_run' => ['type' => 'boolean'],
+                ],
+                'required' => ['ideas'],
+            ]
+        )
+
+        ->tool(
+            'update_idea',
+            'Change an idea on the Idea Board: its title, notes, category, stage (new, exploring, ready, '
+                . 'parked), product type, product line or season. Only the fields passed change; "none" clears '
+                . 'notes, product_type, product_line or season. notes REPLACES the stored notes, so to add to '
+                . 'them read the idea first and send the whole text. It cannot delete an idea, mark it used or '
+                . 'create its project; Frenika does those on the Idea Board page. dry_run=true writes nothing. '
+                . 'Returns the previous values and the call that undoes it. Needs write access.',
+            function (string $idea, ?string $title = null, ?string $notes = null, ?string $category = null, ?string $stage = null,
+                      ?string $product_type = null, ?string $product_line = null, ?string $season = null, bool $dry_run = false) use ($pdo, $granted_scope): CallToolResult {
+                $denied = tracker_write_denied($granted_scope);
+                if ($denied) return tracker_result($denied);
+                return tracker_result(ideaUpdateFromMcp($pdo, $idea, compact('title', 'notes', 'category', 'stage', 'product_type', 'product_line', 'season'), $dry_run));
+            },
+            inputSchema: [
+                'properties' => [
+                    'idea'         => ['type' => 'string', 'description' => 'Idea id, or its title (a partial title works when it matches only one idea).'],
+                    'title'        => ['type' => 'string'],
+                    'notes'        => ['type' => 'string'],
+                    'category'     => ['type' => 'string', 'enum' => array_keys(IDEA_CATEGORIES)],
+                    'stage'        => ['type' => 'string', 'enum' => array_keys(IDEA_STAGES)],
+                    'product_type' => ['type' => 'string'],
+                    'product_line' => ['type' => 'string'],
+                    'season'       => ['type' => 'string'],
+                    'dry_run'      => ['type' => 'boolean'],
+                ],
+                'required' => ['idea'],
             ]
         )
 

@@ -58,6 +58,7 @@ if ($expected === '' || strpos($expected, 'CHANGE') === 0
 }
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/check-in.php';  // checkInEnabled()
 require_once __DIR__ . '/../lib/registry.php';   // the off-Etsy type names, brand/channel
 
 /** Accept only a real YYYY-MM-DD date; anything else means "no cutoff". */
@@ -175,6 +176,28 @@ try {
         }
     }
 
+    // ── Send Check-In Message (sql/076) ─────────────────────────────────────
+    //
+    // Whether Metrics lists a check-in for this product's orders, and after how
+    // many days. `sendCheckIn` is the ANSWER (a project nobody has chosen for is
+    // off when it is a mystery), so Metrics needs no type rule of its own.
+    // `checkInDays` null = Metrics' own default. A database without sql/076
+    // omits both, which Metrics reads as "unchanged".
+    if (schemaHasColumn($pdo, 'Details', 'sendCheckIn') && schemaHasColumn($pdo, 'Details', 'checkInDays')) {
+        try {
+            $checkIns = $pdo->query('SELECT projectID, sendCheckIn, checkInDays FROM Details')
+                            ->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+            foreach ($projects as &$project) {
+                $c = $checkIns[$project['projectID']] ?? null;
+                $project['sendCheckIn'] = checkInEnabled($c['sendCheckIn'] ?? null, $project['productType']);
+                $project['checkInDays'] = isset($c['checkInDays']) ? (int) $c['checkInDays'] : null;
+            }
+            unset($project);
+        } catch (PDOException $e) {
+            error_log('released-projects: check-in settings not listed: ' . $e->getMessage());
+        }
+    }
+
     // ── Brand and channel (sql/049) ─────────────────────────────────────────
     //
     // Additive: each project (and each room below) gains `brand` and
@@ -288,6 +311,42 @@ try {
         $platformProjects = null;
     }
 
+    // ── Special Messages (sql/069) ──────────────────────────────────────────
+    //
+    // Every SPECIAL project (Details.isSpecial) with both a Special Message and
+    // its date, so Metrics' Follow-ups page can list every order of the slug
+    // under Special Messages from that day on. Its own list rather than fields
+    // on `projects`: a special project need not have an Etsy release date, and
+    // the orders are found by SKU = slug either way. No asOf filter. Before
+    // sql/069 the key is absent, which Metrics reads as "not supported" and
+    // never prunes on; an empty list means "none", and Metrics clears its copy.
+    $specialMessages = null;
+    if (schemaHasColumn($pdo, 'Details', 'specialMessage') && schemaHasColumn($pdo, 'Details', 'specialMessageDate')) {
+        try {
+            $specialMessages = [];
+            $specStmt = $pdo->query("SELECT p.projectID, p.projectName, p.slug, d.specialMessage, d.specialMessageDate
+                                       FROM Projects p
+                                       JOIN Details d ON d.projectID = p.projectID
+                                      WHERE d.isSpecial = 1
+                                        AND d.specialMessage IS NOT NULL AND d.specialMessage <> ''
+                                        AND d.specialMessageDate IS NOT NULL
+                                        AND p.slug IS NOT NULL AND p.slug <> ''
+                                      ORDER BY d.specialMessageDate ASC, p.projectName ASC");
+            foreach ($specStmt->fetchAll() as $row) {
+                $specialMessages[] = [
+                    'projectID'   => (int) $row['projectID'],
+                    'projectName' => $row['projectName'],
+                    'slug'        => $row['slug'],
+                    'message'     => $row['specialMessage'],
+                    'messageDate' => substr((string) $row['specialMessageDate'], 0, 10),
+                ];
+            }
+        } catch (PDOException $e) {
+            error_log('released-projects: special messages not listed: ' . $e->getMessage());
+            $specialMessages = null;
+        }
+    }
+
     $out = [
         'ok'          => true,
         'generatedAt' => date('c'),
@@ -300,6 +359,9 @@ try {
     }
     if ($platformProjects !== null) {
         $out['platformProjects'] = $platformProjects;
+    }
+    if ($specialMessages !== null) {
+        $out['specialMessages'] = $specialMessages;
     }
     echo json_encode($out);
 } catch (PDOException $e) {

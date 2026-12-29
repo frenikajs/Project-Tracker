@@ -22,10 +22,28 @@
  *
  * Re-importing is safe: an item with the same title, category and due date as
  * an existing task is skipped.
+ *
+ * Campaign items (docs/Campaigns_Plan.md, lib/campaigns.php): an item with
+ * `campaign_kind` + `campaign_step` belongs to its product's seasonal campaign.
+ * It JOINS an open campaign task with the same step whose due date is inside
+ * the item's `campaign_window` {from, to} (default: CAMPAIGN_DEFAULT_WINDOW_DAYS
+ * either side of its due date) - the product is added to that task's
+ * description and its duration grows by CAMPAIGN_JOIN_MINUTES - or else it
+ * becomes a new campaign task filed under the campaign's name. The task
+ * already planned never moves. Filming items are filed per product but
+ * recorded with the campaign. Without sql/071, or for a product with no
+ * campaign (no product line, no dates), the item imports as before.
  */
 
 require_once __DIR__ . '/linked-db.php';
 require_once __DIR__ . '/registry.php';
+require_once __DIR__ . '/campaigns.php';
+
+/** The Priorities duration bucket at or above $minutes (999 = more than 2 hours). */
+function prioritiesDurationAtLeast(int $minutes): int {
+    foreach (PRIORITIES_DURATION_MINUTES as $b) if ($b >= $minutes) return $b;
+    return 999;
+}
 
 const PRIORITIES_DURATION_LABELS = [
     '1 min' => 1, '2 min' => 2, '5 min' => 5, '10 min' => 10, '15 min' => 15,
@@ -96,6 +114,64 @@ function prioritiesImportItems(PDO $trackerPdo, array $items, ?int $projectId = 
     $brandCache = [];
     $resolveCache = [];
     $priorityMap = ['low' => 2, 'medium' => 2, 'high' => 1];
+
+    // Campaign items: the product's campaign, worked out here (tracker DB).
+    $campaignNotes = [];
+    $campaignOn = null;
+    $projectByName = [];
+    $campaignCache = [];
+    $campaignFor = function (array $item, string $title, string $category) use ($trackerPdo, $projectId, &$warnings, &$campaignOn, &$projectByName, &$campaignCache): ?array {
+        $kindRaw = trim((string)($item['campaign_kind'] ?? ''));
+        $stepRaw = trim((string)($item['campaign_step'] ?? ''));
+        if ($kindRaw === '' && $stepRaw === '') return null;
+        if ($campaignOn === null) {
+            $campaignOn = campaignsReady($trackerPdo);
+            if (!$campaignOn) $warnings[] = 'Campaign tasks were imported one per product: run sql/071_campaigns.sql (Diagnostics > Database) to combine them.';
+        }
+        if (!$campaignOn) return null;
+        $step = campaignStepName($stepRaw);
+        $kind = strtolower($kindRaw);
+        if ($step !== null && isset(CAMPAIGN_STEPS[$step])) {
+            if ($kind !== '' && $kind !== CAMPAIGN_STEPS[$step]['kind']) {
+                $warnings[] = "Task \"$title\": campaign step \"$step\" is a " . CAMPAIGN_STEPS[$step]['kind'] . " task, not $kind; used " . CAMPAIGN_STEPS[$step]['kind'] . '.';
+            }
+            $kind = CAMPAIGN_STEPS[$step]['kind'];
+        }
+        if ($step === null || !isset(CAMPAIGN_KINDS[$kind])) {
+            $warnings[] = "Task \"$title\": campaign_kind must be one of " . implode(', ', array_keys(CAMPAIGN_KINDS)) . ' and campaign_step a short name; imported for this product only.';
+            return null;
+        }
+        $due = prioritiesDate($item['due_date'] ?? null);
+        if ($due === null) { $warnings[] = "Task \"$title\": a campaign task needs a due date; imported for this product only."; return null; }
+
+        $pid = $projectId;
+        if (!$pid && $category !== '') {
+            $k = mb_strtolower($category);
+            if (!array_key_exists($k, $projectByName)) {
+                $s = $trackerPdo->prepare('SELECT projectID FROM Projects WHERE projectName = ? LIMIT 1');
+                $s->execute([$category]);
+                $projectByName[$k] = (int)$s->fetchColumn() ?: null;
+            }
+            $pid = $projectByName[$k];
+        }
+        if (!$pid) { $warnings[] = "Task \"$title\": no project is named \"$category\", so it has no campaign; imported for this product only."; return null; }
+        if (!array_key_exists($pid, $campaignCache)) $campaignCache[$pid] = campaignForProject($trackerPdo, $pid);
+        $c = $campaignCache[$pid];
+        if (!$c['ok']) { $warnings[] = "Task \"$title\": {$c['reason']} Imported for this product only."; return null; }
+
+        $w = is_array($item['campaign_window'] ?? null) ? $item['campaign_window'] : [];
+        $from = prioritiesDate($w['from'] ?? null) ?? seasonAddDays($due, -CAMPAIGN_DEFAULT_WINDOW_DAYS);
+        $to   = prioritiesDate($w['to'] ?? null)   ?? seasonAddDays($due, CAMPAIGN_DEFAULT_WINDOW_DAYS);
+        if ($to < $from) [$from, $to] = [$to, $from];
+        if ($due < $from || $due > $to) $warnings[] = "Task \"$title\": its due date $due is outside its campaign_window ($from to $to).";
+
+        $s = $trackerPdo->prepare('SELECT projectName FROM Projects WHERE projectID = ?');
+        $s->execute([$pid]);
+        return ['campaign' => $c, 'kind' => $kind, 'step' => $step, 'from' => $from, 'to' => $to,
+                'projectID' => (int)$pid, 'product' => (string)$s->fetchColumn(),
+                'scope' => CAMPAIGN_KINDS[$kind] === 'channel' ? (int)$c['channelID'] : null,
+                'candidates' => campaignJoinCandidates($trackerPdo, $c, $kind, $step, $from, $to, $due)];
+    };
 
     // Work out each item's brand BEFORE switching to the other database.
     $prepared = [];
@@ -177,6 +253,7 @@ function prioritiesImportItems(PDO $trackerPdo, array $items, ?int $projectId = 
             'project' => $brand !== null && $brand !== '' ? $brand : null,
             'goal' => trim((string)($item['goal'] ?? '')) ?: null,
             'mode' => $mode, 'duration' => $duration, 'effort' => $effort, 'impact' => $impact,
+            'campaign' => $campaignFor($item, $title, $category),
         ];
     }
     // The "no duration" note once, not once per task.
@@ -204,10 +281,74 @@ function prioritiesImportItems(PDO $trackerPdo, array $items, ?int $projectId = 
         $findCat = $pdo->prepare('SELECT categoryID FROM Categories WHERE category = ? LIMIT 1');
         $addCat  = $pdo->prepare('INSERT INTO Categories (category) VALUES (?)');
         $exists  = $pdo->prepare('SELECT 1 FROM Priorities WHERE item = ? AND categoryID <=> ? AND dueDate <=> ? LIMIT 1');
+        $hasDur  = isset($cols['duration']);
+        $openTask = $pdo->prepare('SELECT priorityID, isCompleted, description' . ($hasDur ? ', duration' : '') . ' FROM Priorities WHERE priorityID = ?');
+        $joinTask = $pdo->prepare('UPDATE Priorities SET description = ?' . ($hasDur ? ', duration = ?' : '') . ' WHERE priorityID = ?');
         $catCache = [];
         $imported = 0;
         $skipped  = 0;
+        $joined   = 0;
+        // Tracker-side writes, done after this transaction commits:
+        // ['new', campaignInfo, priorityID, title, due] or ['join', campaignInfo, taskRef]
+        // where taskRef is a CampaignTasks id, or 'batch:<n>' for a task created above.
+        $campaignWrites = [];
+        $batchTasks = [];   // tasks created in this import, joinable by later items
         foreach ($prepared as $p) {
+            $cp = $p['campaign'];
+            if ($cp !== null && !in_array($cp['kind'], CAMPAIGN_NEVER_JOIN, true)) {
+                // 1. An open task already planned for this step (tracker rows, then this batch).
+                $joinedTo = null;
+                $cands = [];
+                foreach ($cp['candidates'] as $c) $cands[] = ['ref' => (int)$c['campaignTaskID'], 'priorityID' => (int)$c['priorityID'], 'title' => $c['title'], 'due' => $c['dueDate']];
+                foreach ($batchTasks as $n => $b) {
+                    if ($b['key'] === $cp['campaign']['key'] && $b['step'] === $cp['step'] && $b['scope'] === $cp['scope']
+                        && $b['due'] >= $cp['from'] && $b['due'] <= $cp['to']) {
+                        $cands[] = ['ref' => "batch:$n", 'priorityID' => $b['priorityID'], 'title' => $b['title'], 'due' => $b['due'], 'products' => $b['products']];
+                    }
+                }
+                foreach ($cands as $c) {
+                    $openTask->execute([$c['priorityID']]);
+                    $t = $openTask->fetch();
+                    if (!$t || (int)$t['isCompleted']) continue;
+                    $joinedTo = $c + ['row' => $t];
+                    break;
+                }
+                if ($joinedTo !== null) {
+                    $already = is_int($joinedTo['ref'])
+                        ? array_key_exists($cp['projectID'], campaignTaskProducts($trackerPdo, $joinedTo['ref']))
+                        : in_array($cp['projectID'], $joinedTo['products'], true);
+                    if ($already) { $skipped++; continue; }
+                    // Priorities.description is VARCHAR(5000): a crowded campaign keeps
+                    // each product's name and drops its detail before the limit.
+                    $desc = rtrim((string)$joinedTo['row']['description']);
+                    $add  = "\n\nAlso for {$cp['product']}: " . ($p['description'] !== '' ? $p['description'] : $p['title']);
+                    if (mb_strlen($desc . $add) > 5000) $add = "\n\nAlso for {$cp['product']} (its own timeline has the details).";
+                    $desc = mb_substr($desc . $add, 0, 5000);
+                    $vals = [$desc];
+                    if ($hasDur) {
+                        $cur = (int)($joinedTo['row']['duration'] ?? 0);
+                        $vals[] = $cur === 999 ? 999 : prioritiesDurationAtLeast(($cur ?: 30) + CAMPAIGN_JOIN_MINUTES);
+                    }
+                    $vals[] = $joinedTo['priorityID'];
+                    $joinTask->execute($vals);
+                    if (!is_int($joinedTo['ref'])) $batchTasks[(int)substr($joinedTo['ref'], 6)]['products'][] = $cp['projectID'];
+                    $campaignWrites[] = ['join', $cp, $joinedTo['ref']];
+                    $campaignNotes[] = "{$cp['product']}: \"{$p['title']}\" joined \"{$joinedTo['title']}\" (due {$joinedTo['due']}) in {$cp['campaign']['name']}.";
+                    $joined++;
+                    continue;
+                }
+                // 2. None: a new campaign task, filed under the campaign's name.
+                $stepTitle = CAMPAIGN_STEPS[$cp['step']]['title'] ?? null;
+                if ($stepTitle !== null) {
+                    $line = ($cp['scope'] !== null && count(array_filter(registryChannels($trackerPdo), fn($r) => (int)$r['brandID'] === (int)$cp['campaign']['brandID'])) > 1)
+                        ? " ({$cp['campaign']['channelName']})" : '';
+                    $p['title'] = mb_substr("$stepTitle$line · {$cp['campaign']['period']}", 0, 200);
+                }
+                $p['description'] = "Shared campaign task for {$cp['campaign']['name']}: every product in the campaign that this step suits joins it instead of getting its own.\n\n"
+                                  . "{$cp['product']}: " . ($p['description'] !== '' ? $p['description'] : $p['title']);
+                $p['description'] = mb_substr($p['description'], 0, 5000);
+                $p['category'] = $cp['campaign']['name'];
+            }
             $categoryID = null;
             if ($p['category'] !== '') {
                 $k = mb_strtolower($p['category']);
@@ -230,11 +371,40 @@ function prioritiesImportItems(PDO $trackerPdo, array $items, ?int $projectId = 
             foreach ($optional as $c) $vals[] = $c === 'addedBy' ? 'Project Tracker' : $p[$c];
             $insert->execute($vals);
             $imported++;
+            if ($cp !== null) {
+                $newID = (int)$pdo->lastInsertId();
+                $campaignWrites[] = ['new', $cp, $newID, $p['title'], $p['dueDate']];
+                if (!in_array($cp['kind'], CAMPAIGN_NEVER_JOIN, true)) {
+                    $batchTasks[] = ['key' => $cp['campaign']['key'], 'step' => $cp['step'], 'scope' => $cp['scope'], 'due' => $p['dueDate'],
+                                     'priorityID' => $newID, 'title' => $p['title'], 'products' => [$cp['projectID']], 'write' => count($campaignWrites) - 1];
+                    $campaignNotes[] = "{$cp['product']}: new campaign task \"{$p['title']}\" (due {$p['dueDate']}) in {$cp['campaign']['name']}.";
+                }
+            }
         }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    return ['synced' => true, 'imported' => $imported, 'skipped' => $skipped, 'warnings' => $warnings];
+
+    // The tracker's record of the campaign tasks (a second database, so after the commit).
+    if ($campaignWrites) {
+        try {
+            $ids = [];   // index in $campaignWrites => CampaignTasks id
+            foreach ($campaignWrites as $i => $w) {
+                if ($w[0] === 'new') {
+                    $ids[$i] = campaignRecordTask($trackerPdo, $w[1]['campaign'], $w[1]['kind'], $w[1]['step'], $w[2], $w[3], $w[4], $w[1]['projectID']);
+                } else {
+                    $ref = $w[2];
+                    $taskID = is_int($ref) ? $ref : ($ids[$batchTasks[(int)substr($ref, 6)]['write']] ?? null);
+                    if ($taskID) campaignAddProduct($trackerPdo, $taskID, $w[1]['projectID']);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('prioritiesImportItems campaign record: ' . $e->getMessage());
+            $warnings[] = 'The tasks are in Priorities, but the tracker could not record which campaign they belong to (' . $e->getMessage() . '), so later products will not join them.';
+        }
+    }
+    return ['synced' => true, 'imported' => $imported, 'skipped' => $skipped, 'joined' => $joined,
+            'campaignNotes' => $campaignNotes, 'warnings' => $warnings];
 }
