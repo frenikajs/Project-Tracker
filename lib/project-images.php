@@ -14,6 +14,9 @@
 
 require_once __DIR__ . '/../config/project-images.php';
 
+// Name of the marker projectImageDelete() leaves in the project's folder.
+const PROJECT_IMAGE_REMOVED = 'removed';
+
 function projectImageDir(int $projectId): string {
     return PROJECT_IMAGE_DIR . '/' . $projectId;
 }
@@ -109,6 +112,8 @@ function projectImageSave(int $projectId, string $tmpFile, ?string $onlyVariant 
     }
     imagedestroy($src);
 
+    @unlink($dir . '/' . PROJECT_IMAGE_REMOVED);
+
     if ($onlyVariant === null) {
         foreach (glob($dir . '/original.*') ?: [] as $old) @unlink($old);
         @copy($tmpFile, $dir . '/original.' . $types[$info[2]]);
@@ -132,11 +137,16 @@ function projectImageEnsureVariant(int $projectId, string $variant): ?string {
     return projectImageSave($projectId, $original, $variant) === '' && is_file($path) ? $path : null;
 }
 
-/** Remove the project's image and every size of it. */
+/**
+ * Remove the project's image and every size of it. Leaves a small "removed"
+ * marker, which is what tells lib/landing-image.php the image was taken away on
+ * purpose (not lost with the folder), until the landing page has dropped it too.
+ */
 function projectImageDelete(int $projectId): void {
-    $dir = projectImageDir($projectId);
-    foreach (glob($dir . '/*') ?: [] as $f) @unlink($f);
-    @rmdir($dir);
+    $dir   = projectImageDir($projectId);
+    $files = glob($dir . '/*') ?: [];
+    foreach ($files as $f) @unlink($f);
+    if ($files) @file_put_contents($dir . '/' . PROJECT_IMAGE_REMOVED, date('c'));
 }
 
 /** Load an image into a truecolor canvas, upright, on white (JPEG has no alpha). */

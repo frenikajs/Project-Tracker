@@ -1420,6 +1420,9 @@ async function syncLandingPage(item, projectID, page) {
     if (!res.ok || !data.ok) {
       return { warning: `${item.projectName}: landing page not created (${data.error || `HTTP ${res.status}`})` };
     }
+    if (data.image && !data.image.ok) {
+      return { warning: `${item.projectName}: the landing page is up at ${data.url}, but the project's image was not sent to it (${data.image.error}). Open the project and Save to retry.` };
+    }
     return { note: data.existed
       ? `Landing page already on frenikadevon, kept as it is (edit it in landing-admin): ${data.url}.`
       : `Landing page created: ${data.url}.` };
