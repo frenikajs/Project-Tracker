@@ -28,7 +28,6 @@ const SEED_CHANNELS = [
     ['simply-creative-experiences', 'Simply Creative Escapes', 'simply-creative-escapes', 'Escape site signup', 'https://escape.frenikadevon.com', 'building', 'active', null, 3],
     ['simply-art-and-designs', 'Simply Art & Designs', 'simply-art-and-designs-art', null, null, 'open_decision', 'active', null, 1],
     ['simply-art-and-designs', 'Colorfully Mindful', 'colorfully-mindful', 'Your Brain Is Being Dramatic Again (PDF)', null, 'building', 'dormant', 'Year 3 (Aug 2028)', 2],
-    ['simply-art-and-designs', 'Books & Journals', 'books-and-journals', 'Book back-matter signup', null, 'building', 'active', null, 3],
     ['simply-business-support', 'Makers Profit Calculator', 'makers-profit-calculator', 'Handmade Pricing Cheat Sheet', null, 'live', 'active', null, 1],
     ['simply-business-support', 'Simply Business Support', 'simply-business-support-services', 'Handmade Pricing Cheat Sheet (shared)', null, 'live', 'active', null, 2],
 ];
@@ -173,7 +172,7 @@ const SEED_TYPES = [
     ['Other', null, 'teaser_only', null, 'standard', null, [], null],
     ['Calculator', null, 'teaser_only', 'recurring', 'own_site', 'makers-profit-calculator', [['own-website', 'launch']], 60],
     ['Licence', null, 'teaser_only', 'recurring', 'own_site', 'simply-creative-escapes', [['own-website', 'launch']], 61],
-    ['Book', null, 'teaser_only', 'catalog', null, 'books-and-journals', [['amazon-kdp', 'launch'], ['shopify', 'sale'], ['popup', 'sale']], 62],
+    ['Book', null, 'teaser_only', 'catalog', null, 'simply-creative-puzzles', [['amazon-kdp', 'launch'], ['shopify', 'sale'], ['popup', 'sale']], 62],
     ['Puzzle Book', 'Book', 'teaser_only', 'catalog', 'standard', 'simply-creative-puzzles', [['amazon-kdp', 'launch'], ['shopify', 'sale'], ['popup', 'sale']], null],
     ['Art Piece', null, 'teaser_only', 'catalog', null, 'simply-art-and-designs-art', [['shopify', 'launch'], ['popup', 'sale']], 63],
     ['Mindful Printable', null, 'teaser_only', 'catalog', 'standard', 'colorfully-mindful', [['etsy', 'launch']], 64],

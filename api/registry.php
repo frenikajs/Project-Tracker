@@ -17,8 +17,9 @@
  *
  * Every registry write runs in one transaction that also bumps
  * RegistryMeta.version and writes RegistryChangeLog (registryBump()).
- * No hard deletes for brands, channels, platforms, seasons or holidays
- * (isActive = 0); accounts and aliases are attachments and can be removed.
+ * No hard deletes for brands, platforms, seasons or holidays (isActive = 0).
+ * A channel can be deleted only while nothing uses it (delete_channel); one that
+ * is used is deactivated. Accounts and aliases are attachments and can be removed.
  */
 
 require_once __DIR__ . '/../config/auth_check.php';
@@ -513,6 +514,21 @@ try {
             $renamed = ($id && $r['old'] && $r['old']['name'] !== $name)
                 ? ['from' => $r['old']['name'], 'to' => $name, 'consumers' => REGISTRY_TEXT_CONSUMERS['channel']] : null;
             echo json_encode(['ok' => true, 'id' => $r['id'], 'renamed' => $renamed]);
+            exit;
+        }
+
+        case 'delete_channel': {
+            $id  = regInt($b, 'channelID') ?? regFail(422, 'channelID is required');
+            $old = regRow($pdo, 'Channels', 'channelID', $id) ?? regFail(404, 'Channel not found');
+            if ($uses = registryChannelUses($pdo, $id)) {
+                regFail(409, $old['name'] . ' is still used by ' . implode('; ', $uses) . '. Move or remove those first, or untick Active to retire it instead.');
+            }
+            regTx($pdo, function () use ($pdo, $id, $old) {
+                $pdo->prepare("DELETE FROM RegistryAliases WHERE entityType = 'channel' AND entityID = ?")->execute([$id]);
+                $pdo->prepare('DELETE FROM Channels WHERE channelID = ?')->execute([$id]);
+                registryBump($pdo, 'channel', $id, 'delete', $old, null);
+            });
+            echo json_encode(['ok' => true]);
             exit;
         }
 

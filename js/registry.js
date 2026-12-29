@@ -352,27 +352,25 @@ function ownedAccounts(ownerType, id) {
   return (R.accounts || []).filter(a => a.ownerType === ownerType
     && (ownerType === 'umbrella' || Number(ownerType === 'brand' ? a.brandID : a.channelID) === Number(id)));
 }
-function accountChip(a, from) {
+function accountChip(a) {
   const label = escapeHtml(a.handle || a.url || '—');
   const link = a.url ? `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener">${label}</a>` : label;
   return `<span class="reg-chip reg-acc-chip${a.status === 'active' ? '' : ' reg-inactive'}" title="${escapeHtml(LABELS.status[a.status] || a.status)}">`
-    + `<span class="reg-chip-key">${escapeHtml(a.platformName)}</span> ${link}${from ? ` <span class="reg-muted">(${from})</span>` : ''}</span>`;
+    + `<span class="reg-chip-key">${escapeHtml(a.platformName)}</span> ${link}</span>`;
 }
-// A channel's accounts: its own, then its brand's and the umbrella's for the
-// platforms it has none on (the same inheritance the feed applies).
+// Only the accounts a channel has to itself. Those it shares are listed once, on
+// its brand's card or the umbrella's, so one Instagram never looks like several.
+// (The feed still gives each channel its inherited accounts; the apps need them.)
 function channelAccountsHtml(c) {
-  const own = ownedAccounts('channel', c.channelID);
-  const seen = new Set(own.map(a => Number(a.platformID)));
-  const inherit = (list, from) => list.filter(a => !seen.has(Number(a.platformID)))
-    .map(a => { seen.add(Number(a.platformID)); return accountChip(a, from); });
-  const chips = own.map(a => accountChip(a, ''))
-    .concat(inherit(ownedAccounts('brand', c.brandID), "brand's"))
-    .concat(inherit(ownedAccounts('umbrella', 0), "umbrella's"));
-  return `<div class="reg-chips"><span class="reg-muted">Accounts:</span> ${chips.join('') || '<span class="reg-muted">none</span>'}</div>`;
+  const key = a => `${a.platformID}|${String(a.handle || a.url || '').trim().toLowerCase()}`;
+  const shared = new Set(ownedAccounts('brand', c.brandID).concat(ownedAccounts('umbrella', 0)).map(key));
+  const chips = ownedAccounts('channel', c.channelID).filter(a => !shared.has(key(a))).map(accountChip);
+  return chips.length ? `<div class="reg-chips"><span class="reg-muted">Only this channel:</span> ${chips.join('')}</div>` : '';
 }
 function ownerAccountsHtml(ownerType, id) {
-  const chips = ownedAccounts(ownerType, id).map(a => accountChip(a, ''));
-  return `<div class="reg-chips"><span class="reg-muted">Accounts:</span> ${chips.join('') || '<span class="reg-muted">none</span>'}
+  const chips = ownedAccounts(ownerType, id).map(accountChip);
+  const label = ownerType === 'umbrella' ? 'Accounts shared by every brand:' : 'Accounts shared by its channels:';
+  return `<div class="reg-chips"><span class="reg-muted">${label}</span> ${chips.join('') || '<span class="reg-muted">none</span>'}
     <button class="btn btn-secondary btn-sm" onclick="selectTab('platforms')">Edit under Platforms</button></div>`;
 }
 
@@ -390,11 +388,12 @@ function renderBrands() {
     const chans = (R.channels || []).filter(c => Number(c.brandID) === Number(b.brandID));
     const rows = chans.map(c => `<tr class="${Number(c.isActive) ? '' : 'reg-inactive'}">
         <td><strong>${escapeHtml(c.name)}</strong><div class="reg-muted">${escapeHtml(c.slug)}</div></td>
-        <td>${c.website ? siteLink(c.website) : (b.website ? `<span class="reg-muted">Brand's: ${siteLink(b.website)}</span>` : '<span class="reg-muted">—</span>')}</td>
+        <td>${c.website && c.website !== b.website ? siteLink(c.website) : '<span class="reg-muted">—</span>'}</td>
         <td>${escapeHtml(c.frontDoorName || '—')}${c.frontDoorUrl ? `<div><a href="${escapeHtml(c.frontDoorUrl)}" target="_blank" rel="noopener">${escapeHtml(c.frontDoorUrl)}</a></div>` : ''}</td>
         <td><span class="reg-pill reg-fd-${c.frontDoorStatus}">${LABELS.frontDoorStatus[c.frontDoorStatus]}</span></td>
         <td>${LABELS.lifecycle[c.lifecycle]}${c.dormantUntil ? `<div class="reg-muted">until ${escapeHtml(c.dormantUntil)}</div>` : ''}</td>
-        <td class="reg-actions"><button class="btn btn-secondary btn-sm" onclick="editChannel(${c.channelID})">Edit</button></td>
+        <td class="reg-actions"><button class="btn btn-secondary btn-sm" onclick="editChannel(${c.channelID})">Edit</button>
+          <button class="btn btn-secondary btn-sm" onclick="deleteChannel(${c.channelID})">Delete</button></td>
       </tr>
       <tr class="reg-subrow"><td colspan="6">${aliasChips('channel', c.channelID)}${channelAccountsHtml(c)}</td></tr>`).join('');
     return `<div class="reg-card ${Number(b.isActive) ? '' : 'reg-inactive'}">
@@ -405,7 +404,7 @@ function renderBrands() {
       ${aliasChips('brand', b.brandID)}
       ${ownerAccountsHtml('brand', b.brandID)}
       <div class="reg-table-wrap"><table class="reg-table">
-        <thead><tr><th>Channel</th><th>Website</th><th>Front door</th><th>Status</th><th>Lifecycle</th><th></th></tr></thead>
+        <thead><tr><th>Channel</th><th>Own website</th><th>Front door</th><th>Status</th><th>Lifecycle</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="6" class="reg-muted">No channels yet.</td></tr>'}</tbody></table></div>
     </div>`;
   }).join('');
@@ -451,6 +450,14 @@ function editChannel(id, brandID) {
     { name: 'sortOrder', label: 'Order', type: 'number' },
     { name: 'isActive', label: 'Active', type: 'checkbox', hint: 'Refused while projects that are not Done use it.' },
   ], c, async v => saveAndReload('save_channel', { channelID: id, ...v }, 'Channel saved.'));
+}
+
+// Refused by the server while any project, product type, giveaway, account or
+// campaign task uses the channel.
+async function deleteChannel(id) {
+  const c = byId(R.channels, 'channelID', id);
+  if (!await askConfirm(`Delete the channel "${c.name}"?\n\nThis can't be undone. Its aliases go with it, and any ideas filed under it stay with no product line.`, { ok: 'Delete', danger: true })) return;
+  try { await saveAndReload('delete_channel', { channelID: id }, 'Channel deleted.'); } catch (e) { showToast(e.message, 'error'); }
 }
 
 // ── Platforms & Accounts ──────────────────────────────────────────────────────

@@ -250,6 +250,30 @@ function registryChannelAccounts(array $channel, array $accounts): array {
     return $out;
 }
 
+// What still points at a channel, as readable lines ("2 projects: A, B"). Empty
+// means nothing does, so it may be deleted. Its aliases are not counted: they
+// are its own and go with it. Ideas are not either: they stay, with no line.
+function registryChannelUses(PDO $pdo, int $channelID): array {
+    $uses = [];
+    foreach ([
+        ['Projects',         'projectName',  'channelID',        'project'],
+        ['ProductTypes',     'typeName',     'defaultChannelID', 'product type'],
+        ['Giveaways',        'title',        'channelID',        'giveaway'],
+        ['PlatformAccounts', "COALESCE(handle, url, '')", 'channelID', 'account'],
+        ['CampaignTasks',    'campaignName', 'channelID',        'campaign task'],
+    ] as [$table, $label, $col, $what]) {
+        if (!schemaHasTable($pdo, $table)) continue;
+        $s = $pdo->prepare("SELECT $label FROM $table WHERE $col = ?");
+        $s->execute([$channelID]);
+        $names = $s->fetchAll(PDO::FETCH_COLUMN);
+        if (!$names) continue;
+        $n     = count($names);
+        $shown = array_slice(array_values(array_unique(array_filter($names))), 0, 5);
+        $uses[] = $n . ' ' . $what . ($n === 1 ? '' : 's') . ($shown ? ': ' . implode(', ', $shown) : '');
+    }
+    return $uses;
+}
+
 // Aliases for an entity as appKey => value (or a list for legacy and keys
 // that legitimately hold several, like the umbrella's blog page keys).
 function registryAliasMap(array $idx, string $type, int $id): array {
