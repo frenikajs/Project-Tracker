@@ -22,6 +22,7 @@ require_once __DIR__ . '/config/pretty-links.php';
       <div class="header-actions">
         <button class="btn btn-ghost" onclick="window.location.href='diagnostics.php'">Diagnostics</button>
         <button class="btn btn-secondary" onclick="window.location.href='board.php'">Board</button>
+        <button class="btn btn-secondary" onclick="window.location.href='needs-you.php'">Needs You</button>
         <button class="btn btn-ghost" onclick="window.location.href='ideas.php'">Ideas</button>
         <button class="btn btn-ghost" onclick="window.location.href='metrics.php'">Metrics</button>
         <button class="btn btn-ghost" onclick="window.location.href='links.php'">Links</button>

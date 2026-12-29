@@ -4,12 +4,12 @@
  *
  * Forwards a bundle's `threads_posts` section (the skills' `Threads Posts.json`)
  * to the Content Generator's token endpoint `api.php?action=importthreads`. The
- * posts land there as DRAFTS with their date and time proposed, chains included;
- * "Approve & schedule all shown" on its Posts page schedules them.
+ * posts are SCHEDULED there at their times, chains included (since 2026-12-29); one
+ * that can't be (no Threads account connected, no valid time) waits as a draft.
  * Same host and token as api/content-sync.php; the URL is $content_api_url with
  * its action swapped, or $content_threads_api_url if config/db.php sets one.
  *
- * Best-effort, like post-drafts-sync: answers {synced:true, imported, skipped,
+ * Best-effort, like post-drafts-sync: answers {synced:true, imported, scheduled, skipped,
  * warnings} or {synced:false, reason}.
  */
 require_once __DIR__ . '/../config/auth_check.php';
@@ -56,7 +56,7 @@ $envelope = [
     'platform'    => 'threads',
     'posts'       => array_values($items),
 ];
-foreach (['brand', 'numbering'] as $key) {
+foreach (['brand', 'numbering', 'product'] as $key) {
     if (!empty($section[$key])) $envelope[$key] = (string)$section[$key];
 }
 $url = threadsPostsUrl();
@@ -77,6 +77,7 @@ if ($text === false || $text === null) {
 $data = json_decode((string)$text, true);
 if ($status === 200 && is_array($data) && !empty($data['ok'])) {
     echo json_encode(['synced' => true, 'imported' => (int)($data['imported'] ?? 0),
+                      'scheduled' => (int)($data['scheduled'] ?? 0),
                       'skipped' => (int)($data['skipped'] ?? 0), 'warnings' => $data['warnings'] ?? []]);
     exit;
 }

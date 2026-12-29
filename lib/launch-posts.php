@@ -507,7 +507,7 @@ function launchPostsImport(PDO $pdo, int $projectId, array $posts): array {
         $time = LAUNCH_POST_DEFAULT_TIME;
         if (trim((string) ($post['time'] ?? '')) !== '') {
             $time = launchPostTime($post['time']);
-            if ($time === null) { $time = LAUNCH_POST_DEFAULT_TIME; $warnings[] = "{$label}: \"{$post['time']}\" is not a time, so 12:00 PM is used"; }
+            if ($time === null) { $time = LAUNCH_POST_DEFAULT_TIME; $warnings[] = "{$label}: \"{$post['time']}\" is not a time, so 3:00 PM is used"; }
         }
         $date = null;
         if (trim((string) ($post['date'] ?? '')) !== '') {

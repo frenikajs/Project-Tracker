@@ -772,7 +772,7 @@ async function importProject() {
     : asArray;
   const marketingSections = isBundle ? asArray.filter(el => el && el.import_type === 'marketing') : [];
   const contentSections   = isBundle ? asArray.filter(el => el && (el.import_type === 'content_calendar' || el.import_type === 'content')) : [];
-  // Posts that land in the Content Generator as DRAFTS to approve (Registry_Spec.md §10.2).
+  // Facebook posts: scheduled in the Content Generator with their project, drafts without one (Registry_Spec.md §10.2).
   const draftSections     = isBundle ? asArray.filter(el => el && el.import_type === 'post_drafts') : [];
   // Threads posts with their dates and times, for the Content Generator's Posts page.
   const threadsSections   = isBundle ? asArray.filter(el => el && el.import_type === 'threads_posts') : [];
@@ -889,18 +889,27 @@ async function importProject() {
       if (r.saved) giveawaysSaved++;
       (r.messages || []).forEach(w => warnings.push(`Giveaway ${section.title || ''}: ${w}`));
     }
+    // A product's Facebook posts come with its project, and are scheduled on that
+    // project's own Page. A section with no project beside it (an event, a giveaway)
+    // still lands as drafts.
     let draftsImported = 0;
+    let facebookScheduled = 0;
     for (const section of draftSections) {
-      const r = await syncPostDrafts(section);
-      if (r.synced) draftsImported += (r.imported || 0);
-      else if (r.reason) warnings.push(`Drafts not sent (${r.reason})`);
-      (r.messages || []).forEach(w => warnings.push(`Drafts: ${w}`));
+      const product = String(section.product || '').trim().toLowerCase();
+      const target  = importedProjects.find(p => p.name === product) ?? (importedProjects.length === 1 ? importedProjects[0] : null);
+      const r = await syncPostDrafts(section, target?.id ?? null);
+      if (r.synced) { draftsImported += (r.imported || 0) - (r.scheduled || 0); facebookScheduled += (r.scheduled || 0); }
+      else if (r.reason) warnings.push(`Facebook posts not sent (${r.reason})`);
+      (r.messages || []).forEach(w => warnings.push(`Facebook posts: ${w}`));
     }
 
     let threadsImported = 0;
+    let threadsScheduled = 0;
     for (const section of threadsSections) {
-      const r = await syncThreads(section);
-      if (r.synced) threadsImported += (r.imported || 0);
+      // The product's name goes along, so its tasks can be checked off once a post is out.
+      const product = section.product || (importedProjects.length === 1 ? projectItems[0]?.projectName : null);
+      const r = await syncThreads(product ? { ...section, product } : section);
+      if (r.synced) { threadsImported += (r.imported || 0); threadsScheduled += (r.scheduled || 0); }
       else if (r.reason) warnings.push(`Threads posts not sent (${r.reason})`);
       (r.warnings || []).forEach(w => warnings.push(`Threads: ${w}`));
     }
@@ -929,8 +938,10 @@ async function importProject() {
     if (contentImported) msg += ` ${contentImported} content post${contentImported !== 1 ? 's' : ''} added to Content Generator.`;
     if (guidesSent) msg += ` Content Guide sent to Content Generator.`;
     if (pinsSaved) msg += ` ${pinsSaved} pin${pinsSaved !== 1 ? 's' : ''} on the Pinterest card.`;
+    if (facebookScheduled) msg += ` ${facebookScheduled} Facebook post${facebookScheduled !== 1 ? 's' : ''} scheduled.`;
     if (draftsImported) msg += ` ${draftsImported} draft post${draftsImported !== 1 ? 's' : ''} waiting for approval in Content Generator.`;
-    if (threadsImported) msg += ` ${threadsImported} Threads post${threadsImported !== 1 ? 's' : ''} waiting in Content Generator > Posts (Approve & schedule all shown).`;
+    if (threadsScheduled) msg += ` ${threadsScheduled} Threads post${threadsScheduled !== 1 ? 's' : ''} scheduled.`;
+    if (threadsImported > threadsScheduled) msg += ` ${threadsImported - threadsScheduled} Threads post${threadsImported - threadsScheduled !== 1 ? 's' : ''} waiting as drafts in Content Generator > Posts.`;
     if (launchSaved.length) msg += ` Launch post captions saved for ${launchSaved.join(', ')}: press Images are ready on the project.`;
     if (giveawaysSaved) msg += ` ${giveawaysSaved} giveaway${giveawaysSaved !== 1 ? 's' : ''} saved (Registry > Giveaways).`;
     if (landingNotes.length) msg += ' ' + landingNotes.join(' ');
@@ -1050,8 +1061,9 @@ async function syncGiveaway(section) {
 }
 
 // Forward a bundle's "post_drafts" section to the Content Generator, where the
-// posts land as drafts with a proposed time (best-effort). Returns
-// { synced, imported?, reason?, messages: [refusals and warnings, readable] }.
+// posts land as drafts with a proposed time or, given the project they belong to,
+// are scheduled at it on that project's Page (best-effort). Returns
+// { synced, imported?, scheduled?, reason?, messages: [refusals and warnings, readable] }.
 async function syncPostDrafts(section, projectId = null) {
   const items = Array.isArray(section.items) ? section.items : [];
   if (items.length === 0) return { synced: false, reason: 'no draft items', messages: [] };
@@ -1059,14 +1071,14 @@ async function syncPostDrafts(section, projectId = null) {
     const res = await fetch('/api/post-drafts-sync.php', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(projectId ? { section, projectId } : { section }),
+      body:    JSON.stringify(projectId ? { section, projectId, schedule: true } : { section }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { synced: false, reason: data.detail || data.error || `HTTP ${res.status}`, messages: [] };
     const messages = (data.refused || []).map(r =>
       `draft ${Number(r.index) + 1} refused: ${r.reason}${r.suggestion ? ' ' + r.suggestion : ''}`)
       .concat(data.warnings || []);
-    if (data.synced) return { synced: true, imported: data.imported || 0, messages };
+    if (data.synced) return { synced: true, imported: data.imported || 0, scheduled: data.scheduled || 0, messages };
     return { synced: false, reason: data.reason, messages };
   } catch (err) {
     return { synced: false, reason: err.message, messages: [] };
@@ -1074,8 +1086,8 @@ async function syncPostDrafts(section, projectId = null) {
 }
 
 // Forward a bundle's "threads_posts" section to the Content Generator, where the
-// posts land as drafts with their date and time proposed (best-effort). Returns
-// { synced, imported?, skipped?, reason?, warnings: [] }.
+// posts are scheduled at their times (best-effort); one that can't be waits there as
+// a draft. Returns { synced, imported?, scheduled?, skipped?, reason?, warnings: [] }.
 async function syncThreads(section) {
   const posts = Array.isArray(section.posts) ? section.posts : section.items;
   if (!Array.isArray(posts) || posts.length === 0) return { synced: false, reason: 'no posts in the section', warnings: [] };
@@ -1087,7 +1099,7 @@ async function syncThreads(section) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { synced: false, reason: data.detail || data.error || `HTTP ${res.status}`, warnings: [] };
-    if (data.synced) return { synced: true, imported: data.imported || 0, skipped: data.skipped || 0, warnings: data.warnings || [] };
+    if (data.synced) return { synced: true, imported: data.imported || 0, scheduled: data.scheduled || 0, skipped: data.skipped || 0, warnings: data.warnings || [] };
     return { synced: false, reason: data.reason, warnings: [] };
   } catch (err) {
     return { synced: false, reason: err.message, warnings: [] };

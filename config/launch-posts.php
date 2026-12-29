@@ -13,7 +13,7 @@ const LAUNCH_POST_TYPES = [
 ];
 
 const LAUNCH_POST_PLATFORM     = 'instagram';
-const LAUNCH_POST_DEFAULT_TIME = '12:00';    // America/Chicago
+const LAUNCH_POST_DEFAULT_TIME = '15:00';    // America/Chicago
 
 // Instagram's own limits, checked before anything is sent.
 const LAUNCH_POST_MAX_CHARS    = 2200;

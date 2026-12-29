@@ -44,15 +44,15 @@ Inside the project section, beside `patreonPosts` and `emails`:
 
 ```json
 "launchPosts": [
-  { "type": "coming_soon",   "time": "12:00", "caption": "…", "hashtags": "#…" },
-  { "type": "available_now", "time": "12:00", "caption": "…", "hashtags": "#…" },
-  { "type": "last_call",     "time": "12:00", "caption": "…", "hashtags": "#…" }
+  { "type": "coming_soon",   "time": "15:00", "caption": "…", "hashtags": "#…" },
+  { "type": "available_now", "time": "15:00", "caption": "…", "hashtags": "#…" },
+  { "type": "last_call",     "time": "15:00", "caption": "…", "hashtags": "#…" }
 ]
 ```
 
 - **No dates in the file.** The tracker works them out from the dates it already holds, so there is only one
   copy of each. An optional `date` on `last_call` overrides the holiday rule.
-- `time` is Central and defaults to 12:00 PM.
+- `time` is Central and defaults to 3:00 PM.
 - Caption plus hashtags: 2,200 characters at most. Links are not clickable in Instagram captions, so the
   call to action is "link in bio".
 
