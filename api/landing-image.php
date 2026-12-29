@@ -12,9 +12,9 @@ header('Content-Type: application/json');
 //   200:  { "ok": true,  "image": "updated" | "same" | "removed" | "none" }
 //         { "ok": false, "image": "none", "error": "…" }
 //
-// Called by js/project-form.js after an image upload or removal and after every
-// Save. Best-effort: a landing-page problem is a 200 with ok:false, shown as a
-// toast. The work and the reasons are in lib/landing-image.php.
+// Called ONLY by the form's Update Image button, never by a Save. With "none", a
+// "reason" says why. A landing-page problem is a 200 with ok:false, shown as a
+// toast. The work is in lib/landing-image.php.
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -44,4 +44,4 @@ if (!$project) {
     exit;
 }
 
-echo json_encode(landingImageSync($projectId, (string) ($project['landingPage'] ?? '')));
+echo json_encode(landingImageSync($projectId, (string) ($project['landingPage'] ?? ''), OUTBOUND_USER));

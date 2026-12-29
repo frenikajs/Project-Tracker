@@ -105,6 +105,10 @@ require_once __DIR__ . '/config/reveal.php';
             <button type="button" class="btn btn-secondary btn-sm" id="createLandingBtn" style="display: none;">
               ✨ Create Landing Page
             </button>
+            <!-- The only thing that changes the picture on an existing page. -->
+            <button type="button" class="btn btn-secondary btn-sm" id="updateLandingImageBtn" style="display: none;">
+              🖼️ Update Image
+            </button>
             <small class="form-hint" id="landingActionsHint" style="display: none;"></small>
           </div>
 

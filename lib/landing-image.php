@@ -1,7 +1,7 @@
 <?php
 /**
- * lib/landing-image.php — a project's landing page always shows the project's
- * own product image (2026-12-29).
+ * lib/landing-image.php — put a project's own product image on its landing page
+ * (2026-12-29).
  *
  * The page is on frenikadevon.com and this app's images are not public, so the
  * cuts are sent there: `square` is drawn on the page and `share` (1200x630) is
@@ -9,13 +9,13 @@
  * JSON and draws them in place of whatever picture the JSON names, so neither a
  * landing-admin edit nor a re-import brings an older picture back.
  *
- * landingImageSync() runs after the page is created (api/landing-page.php), and
- * after an image upload or removal and every Save (api/landing-image.php). It
+ * landingImageSync() runs when the page is created (api/landing-page.php) and
+ * when Update Image is pressed on the form (api/landing-image.php). Nothing
+ * else calls it: not a Save, an upload or a removal (the owner's rule). It
  * sends the two sha1s first and the pictures only when frenikadevon says it
- * needs them, so an ordinary Save costs one small request, and a page made
- * before this existed, or a send that failed, is put right by the next Save.
+ * needs them.
  *
- * Best-effort: never throws. Same token as landing-api.php always used.
+ * Never throws. Same token as landing-api.php always used.
  */
 
 require_once __DIR__ . '/project-images.php';
@@ -72,13 +72,13 @@ function landingImageCall(string $slug, $images, string $mode): array {
  * picture; merely finding no image sends nothing, or a lost uploads/ folder
  * would strip every page.
  *
- * Returns ['ok' => bool, 'image' => 'updated'|'same'|'removed'|'none', 'error'?].
- * 'none' = nothing to do (no landing page of its own, or no image).
+ * Returns ['ok' => bool, 'image' => 'updated'|'same'|'removed'|'none', 'error'?, 'reason'?].
+ * 'none' = nothing to do, and 'reason' says why.
  */
-function landingImageSync(int $projectId, string $landingPage, string $mode = OUTBOUND_BACKGROUND): array {
-    $none = ['ok' => true, 'image' => 'none'];
+function landingImageSync(int $projectId, string $landingPage, string $mode = OUTBOUND_USER): array {
+    $none = fn(string $why) => ['ok' => true, 'image' => 'none', 'reason' => $why];
     $slug = landingPageSlug($landingPage);
-    if ($slug === '') return $none;
+    if ($slug === '') return $none('This project has no landing page of its own on frenikadevon.com.');
 
     $bytes = [];
     foreach (LANDING_IMAGE_CUTS as $name => $cut) {
@@ -87,7 +87,7 @@ function landingImageSync(int $projectId, string $landingPage, string $mode = OU
     }
     $marker  = projectImageDir($projectId) . '/' . PROJECT_IMAGE_REMOVED;
     $removed = !$bytes && is_file($marker);
-    if (!$bytes && !$removed) return $none;
+    if (!$bytes && !$removed) return $none('Upload an image to this project first.');
     // Only one cut on file (a hand-made crop with no master): it stands in for the other.
     foreach (array_keys(LANDING_IMAGE_CUTS) as $name) {
         if ($bytes && !isset($bytes[$name])) $bytes[$name] = reset($bytes);
@@ -110,5 +110,5 @@ function landingImageSync(int $projectId, string $landingPage, string $mode = OU
     }
     if (!$data) return ['ok' => false, 'image' => 'none', 'error' => $error];
     if ($removed) @unlink($marker);
-    return empty($data['page']) ? $none : ['ok' => true, 'image' => (string) ($data['image'] ?? 'none')];
+    return empty($data['page']) ? $none('frenikadevon.com has no landing page at that address.') : ['ok' => true, 'image' => (string) ($data['image'] ?? 'none')];
 }

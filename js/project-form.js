@@ -1111,6 +1111,7 @@ function populateForm(project) {
   document.getElementById('slug').value        = project.slug ?? '';
   document.getElementById('landingPage').value = project.landingPage ?? '';
   savedLandingPage = project.landingPage ?? '';
+  storedLandingPage = savedLandingPage;
   renderOpenLinks();
   document.getElementById('status').value      = project.status ?? 'Backlog';
   document.getElementById('lane').value        = project.lane ?? '';
@@ -2920,8 +2921,7 @@ async function handleSubmit(e) {
     // Puzzles and mysteries go to frenikadevon.com on every save (api/site-sync.php);
     // release dates are honoured there at render time. Awaited so it finishes
     // before the redirect; never throws, so it can't turn a good save into an error.
-    const synced = (await syncToSites(syncId)) | (await syncBlog(syncId)) | (await syncQuickCard(syncId))
-                 | (await syncLandingImage(syncId)) | (await syncReveal(revealPlan));
+    const synced = (await syncToSites(syncId)) | (await syncBlog(syncId)) | (await syncQuickCard(syncId)) | (await syncReveal(revealPlan));
     // Instagram launch posts already scheduled follow a moved date. A date the
     // project save moved was handled there; this catches the rest (a store's own
     // date, the season). Said in the LAST toast, because each one replaces the
@@ -3588,6 +3588,7 @@ function renderLandingActions() {
   const needsSave = !isEditMode;
   createBtn.disabled = needsSave;
   utmBtn.disabled    = needsSave;
+  renderUpdateImageBtn();
 
   if (isPuzzle || isPrintables || isDigital) {
     // The shelf row carries its own hint; two explanations stacked under one
@@ -3779,6 +3780,7 @@ async function submitLandingPage() {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to create the landing page');
 
     document.getElementById('landingPage').value = data.url;
+    storedLandingPage = data.url;
     renderOpenLinks();
     utmLinks = Array.isArray(data.links) ? data.links : [];
     renderUtmLinks();
@@ -3788,7 +3790,7 @@ async function submitLandingPage() {
 
     closeLandingModal();
     if (data.image && !data.image.ok) {
-      showToast(`Landing page created at ${data.url}, but the project’s image was not sent: ${data.image.error}. Save the project to retry.`, 'error');
+      showToast(`Landing page created at ${data.url}, but the project’s image was not sent: ${data.image.error}. Press Update Image to retry.`, 'error');
     } else {
       const picture = ['updated', 'same'].includes(data.image?.image) ? ' It shows this project’s image.' : '';
       showToast(`Landing page created at ${data.url} — ${data.generated} campaign links ready.${picture}`, 'success');
@@ -5010,31 +5012,61 @@ async function syncBlog(id) {
   }
 }
 
-// ── The landing page's picture (every Save, image upload and removal) ────────
-// A project's own landing page on frenikadevon.com always shows the project's
-// image (api/landing-image.php → lib/landing-image.php). Silent when the page
-// already has it or there is no such page; returns true when it showed a toast.
-// Never throws.
-async function syncLandingImage(id) {
-  if (!id) return false;
+// ── The landing page's picture (the Update Image button) ─────────────────────
+// Sends the project's saved image to its landing page on frenikadevon.com
+// (api/landing-image.php → lib/landing-image.php). ONLY when the button is
+// pressed (the owner's rule, 2026-12-29): never on a Save, an upload or a
+// removal. Creating the page still sends the image once.
+
+// The Landing Page address the server has. The endpoint reads the saved one, so
+// the button waits while the field says something else.
+let storedLandingPage = '';
+
+/** Is this address a page of its own on frenikadevon.com? Same rule as landingPageSlug(). */
+function hasOwnLandingPage(url = document.getElementById('landingPage').value) {
+  try {
+    const u    = new URL(url.trim());
+    const slug = u.pathname.replace(/^\/+|\/+$/g, '').replace(/\.php$/, '');
+    return u.hostname.replace(/^www\./, '') === 'frenikadevon.com'
+        && /^[a-z0-9-]+$/.test(slug) && !['puzzles', 'mystery'].includes(slug);
+  } catch { return false; }
+}
+
+function renderUpdateImageBtn() {
+  const btn   = document.getElementById('updateLandingImageBtn');
+  const typed = document.getElementById('landingPage').value.trim();
+  const saved = isEditMode && typed === storedLandingPage.trim();
+  btn.style.display = hasOwnLandingPage(typed) ? '' : 'none';
+  btn.disabled = !saved;
+  btn.title = saved ? 'Show the image uploaded to this project on its landing page'
+                    : 'Save the project first: the landing page address has changed';
+}
+
+async function updateLandingImage() {
+  const btn = document.getElementById('updateLandingImageBtn');
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
   try {
     const res  = await fetch('/api/landing-image.php', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ projectId: id }),
+      body:    JSON.stringify({ projectId }),
     });
-    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-    if (!data.ok) {
-      showToast(`The landing page’s picture was not updated: ${data.error || 'unknown error'}. Save the project to retry.`, 'error');
-      return true;
-    }
-    if (data.image === 'updated') { showToast('The landing page now shows this project’s image.', 'success'); return true; }
-    if (data.image === 'removed') { showToast('Image taken off the landing page too.', 'success'); return true; }
-    return false;
+    const data = await panelJson(res);
+    if (!data.ok) throw new Error(data.error || 'unknown error');
+    const said = {
+      updated: 'The landing page now shows this project’s image.',
+      same:    'The landing page already shows this project’s image.',
+      removed: 'The image was taken off the landing page.',
+    }[data.image];
+    showToast(said || data.reason || 'There was nothing to update.', said ? 'success' : 'error');
   } catch (err) {
-    console.error('Landing page image sync failed', err);
-    showToast('Could not reach the server to update the landing page’s picture. Save the project to retry.', 'error');
-    return true;
+    console.error('Landing page image update failed', err);
+    showToast(`The landing page’s picture was not updated: ${err.message}. Press Update Image to try again.`, 'error');
+  } finally {
+    btn.textContent = original;
+    renderUpdateImageBtn();
   }
 }
 
@@ -5180,10 +5212,10 @@ async function uploadProjectImage(file, variant = '') {
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
     projectImage = data;
-    showToast(variant ? 'That crop was replaced.' : 'Image saved and cut to every size.', 'success');
+    showToast((variant ? 'That crop was replaced.' : 'Image saved and cut to every size.')
+              + (hasOwnLandingPage() ? ' Press Update Image under Landing Page to show it there.' : ''), 'success');
     syncToSites(projectId);   // the new image reaches the websites straight away
     syncBlog(projectId);      // …and the project's blog post, as its featured image
-    syncLandingImage(projectId);    // …and its landing page, replacing the picture there
     saveImagesToDropbox(variant);   // …and Dropbox, in the project folder's Images
   } catch (err) {
     console.error(err);
@@ -5367,8 +5399,7 @@ async function deleteProjectImage() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || 'Could not remove the image');
     projectImage = data;
-    showToast('Image removed.', 'success');
-    syncLandingImage(projectId);   // the landing page goes back to its own picture
+    showToast('Image removed.' + (hasOwnLandingPage() ? ' Press Update Image under Landing Page to take it off that page too.' : ''), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -6644,6 +6675,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderPrettyLinks();
 
   document.getElementById('createLandingBtn').addEventListener('click', openLandingModal);
+  document.getElementById('updateLandingImageBtn').addEventListener('click', updateLandingImage);
   document.getElementById('closeLandingModal').addEventListener('click', closeLandingModal);
   document.getElementById('landingSubmitBtn').addEventListener('click', submitLandingPage);
 
