@@ -952,6 +952,8 @@ Update `docs/import-project.md` and `docs/import-project.example.json` (which st
 
 ### 10.2 Posts landing as drafts (`post_drafts` section)
 
+> **Changed 2026-12-29:** a section imported with its project is scheduled, not left as drafts (`docs/import-project.md`).
+
 ```json
 { "import_type": "post_drafts", "version": "1.0", "product": "The Killer Is in the Ledger",
   "items": [

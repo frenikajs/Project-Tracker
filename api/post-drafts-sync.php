@@ -1,6 +1,6 @@
 <?php
 /**
- * POST /api/post-drafts-sync.php  { section, projectId? }
+ * POST /api/post-drafts-sync.php  { section, projectId?, schedule? }
  *
  * Forwards a bundle's `post_drafts` section (docs/Registry_Spec.md §10.2) to the
  * Content Generator's token endpoint `api.php?action=importdrafts`, where the
@@ -11,11 +11,17 @@
  * Best-effort, like content-sync: answers {synced:true, imported, refused,
  * warnings} or {synced:false, reason}. With projectId the section's `product`
  * is forced to the saved project name, as content-sync does.
+ *
+ * With projectId AND schedule: true (a bundle imported with its project, since
+ * 2026-12-29) the posts are SCHEDULED at their proposed times, and every one goes to
+ * the project's own product line, whatever brand the file named: that is what decides
+ * the Facebook Page. Giveaway posts, and any that can't be scheduled, wait as drafts.
  */
 require_once __DIR__ . '/../config/auth_check.php';
 requireAuth();
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../lib/outbound.php';
+require_once __DIR__ . '/../lib/launch-posts.php';   // launchPostBrand()
 
 header('Content-Type: application/json');
 
@@ -45,16 +51,50 @@ if (!is_array($items) || !$items) {
     exit;
 }
 
+$schedule = false;
+$notes    = [];
 if (isset($body['projectId'])) {
-    $stmt = $pdo->prepare('SELECT projectName FROM Projects WHERE projectID = ?');
+    $stmt = $pdo->prepare('SELECT projectName, channelID FROM Projects WHERE projectID = ?');
     $stmt->execute([(int)$body['projectId']]);
-    $name = trim((string)$stmt->fetchColumn());
+    $project = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $name = trim((string)($project['projectName'] ?? ''));
     if ($name === '') {
         http_response_code(404);
         echo json_encode(['error' => 'Unknown project']);
         exit;
     }
     $section['product'] = $name;
+
+    if (($body['schedule'] ?? false) === true) {
+        $line = launchPostBrand($pdo, $project);
+        if ($line === '') {
+            $notes[] = 'left as drafts: the project has no Product Line, which decides the Facebook Page';
+        } else {
+            $schedule = true;
+            $wrong    = [];
+            $links    = null;
+            foreach ($items as &$item) {
+                if (!is_array($item)) continue;
+                $was = trim((string)($item['brand'] ?? $section['brand'] ?? ''));
+                if ($was !== '' && $was !== $line) $wrong[$was] = true;
+                $item['brand'] = $line;
+
+                // Nobody reads these before they publish: fill the link
+                // placeholders, and hold back a post that still has one.
+                $hold = '';
+                foreach (['text', 'link', 'hashtags'] as $key) {
+                    $value = (string)($item[$key] ?? '');
+                    if ($value === '') continue;
+                    $links = $links ?? copyLinkMap($pdo, (int)$body['projectId'], 'facebook');
+                    $item[$key] = strtr($value, $links);
+                    if (preg_match('/\{[^{}\n]{1,60}\}|\[(?:[^\[\]\n]* )?link\]/i', $item[$key], $m)) $hold = 'it still has the placeholder ' . $m[0];
+                }
+                if ($hold !== '') $item['hold'] = $hold;
+            }
+            unset($item);
+            if ($wrong) $notes[] = 'filed under ' . $line . ', the project\'s Product Line, not ' . implode(', ', array_keys($wrong));
+        }
+    }
 }
 
 if (!$content_api_token || $content_api_token === 'CHANGE_ME_API_TOKEN' || empty($content_api_url)) {
@@ -68,6 +108,8 @@ $envelope = [
     'product'     => $section['product'] ?? null,
     'items'       => array_values($items),
 ];
+if ($schedule) $envelope['schedule'] = true;
+elseif (!empty($section['brand'])) $envelope['brand'] = (string)$section['brand'];
 $url = postDraftsUrl();
 $ch = curl_init($url);
 curl_setopt_array($ch, [
@@ -87,7 +129,8 @@ if ($text === false || $text === null) {
 $data = json_decode((string)$text, true);
 if ($status === 200 && is_array($data) && !empty($data['ok'])) {
     echo json_encode(['synced' => true, 'imported' => (int)($data['imported'] ?? 0),
-                      'refused' => $data['refused'] ?? [], 'warnings' => $data['warnings'] ?? []]);
+                      'scheduled' => (int)($data['scheduled'] ?? 0),
+                      'refused' => $data['refused'] ?? [], 'warnings' => array_merge($notes, $data['warnings'] ?? [])]);
     exit;
 }
 $reason = is_array($data) && !empty($data['error']) ? $data['error']

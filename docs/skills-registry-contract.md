@@ -21,9 +21,9 @@ one identical copy per skill) and were rewired:
   post), phase price-change tasks when the product has phases, and the spine from the registry.
 - **Project Data:** `channel` (the product line), `details.season` (key), `details.hook` /
   `details.audience` (all three skills), the leaf product type, and a **fourth `post_drafts` section**
-  with the Facebook posts as drafts (never Instagram, and since 2026-12-13 never Threads).
+  with the Facebook posts, which the import schedules (since 2026-12-29; `references/facebook-posts.md` in each skill). Never Instagram or Threads.
 - **Threads Posts:** every skill also writes `Threads Posts.json` (dated conversation starters,
-  `references/threads-posts.md` in each skill), copied into Project Data as a `threads_posts` section.
+  `references/threads-posts.md` in each skill), copied into Project Data as a `threads_posts` section. The import schedules them (since 2026-12-29).
 - **Step 7 — Report back:** corrected names, readiness gaps, clashes, giveaway proposal.
 
 ## To add by hand: the three skills in the claude.ai account

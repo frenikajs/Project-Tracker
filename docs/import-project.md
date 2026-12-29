@@ -239,16 +239,16 @@ Instagram posts:
 
 ```json
 "launchPosts": [
-  { "type": "coming_soon",   "time": "12:00", "caption": "…", "hashtags": "#…" },
-  { "type": "available_now", "time": "12:00", "caption": "…", "hashtags": "#…" },
-  { "type": "last_call",     "time": "12:00", "caption": "…", "hashtags": "#…" }
+  { "type": "coming_soon",   "time": "15:00", "caption": "…", "hashtags": "#…" },
+  { "type": "available_now", "time": "15:00", "caption": "…", "hashtags": "#…" },
+  { "type": "last_call",     "time": "15:00", "caption": "…", "hashtags": "#…" }
 ]
 ```
 
 - **No dates.** The tracker works them out: Coming Soon on the `email_coming_soon` date (7 days before
   release without one), Available Now on the public release date, Last Call 3 days before the season's
   main holiday. Only `last_call` may carry a `date` (`YYYY-MM-DD`), which replaces the holiday rule.
-- `time` is Central, 12:00 PM when left out. `hashtags` may be text or a list. Caption plus hashtags:
+- `time` is Central, 3:00 PM when left out. `hashtags` may be text or a list. Caption plus hashtags:
   2,200 characters and 30 hashtags at most.
 - The import only **stores** them (`api/launch-posts.php`, `ProjectLaunchPosts`, `sql/080_launch_posts.sql`).
   Nothing is scheduled until **Images are ready** is pressed on the form's **Launch Posts** card.
@@ -293,6 +293,11 @@ one file that seeds every app at once. **Choose File** also takes several files 
   Issue Prioritizer app). Items use that app's schedule format
   (`title`, `due_date`, `description`, `category`, `priority`, `goal`, `brand`);
   `brand` maps to the task's Project and categories are created on demand.
+  **Hand tasks** (2026-12-29): tasks a person has to do are listed across products on the **Needs You** page
+  (`needs-you.php`), grouped by how their title reads (`NEEDS_YOU_KINDS` in `lib/needs-you.php`); a title that fits no
+  type goes under Other tasks. The text of a first comment follows the line `First comment to paste:`. A description line
+  `Checks itself off when posted: Instagram, May 11, 2027 (starts: <how the caption starts>)` lets the Content app's
+  published post complete the task; a `Blog … goes live` task due on its publish day completes once the blog has it.
   **Campaign tasks** (2026-12-01, `docs/Campaigns_Plan.md`): an item with
   `campaign_kind` (`email` / `social` / `giveaway` / `filming`), `campaign_step`
   (`teaser_email`, `launch_email`, `review_email`, `social_schedule`, `ads_outreach`,
@@ -352,9 +357,13 @@ one file that seeds every app at once. **Choose File** also takes several files 
 - **`post_drafts`** sections are forwarded to `POST /api/post-drafts-sync.php`, which
   proxies them to the Content Generator's `api.php?action=importdrafts` (same URL and
   token as `content-sync`, with the action swapped; `$content_drafts_api_url` in
-  `config/db.php` overrides it). The posts land on the Content app's **Posts** page as
-  **drafts** with a proposed time and an "Imported" badge; nothing goes out until
-  somebody presses **Approve & schedule** there. Items:
+  `config/db.php` overrides it). **With a project in the same bundle they are scheduled** (since
+  2026-12-29) at `proposed_at` on the Content app's **Posts** page, and every item's `brand` is set to the
+  project's own Product Line, which decides the Facebook Page (a different one in the file is a warning).
+  `{etsy_link}` and `{puzzle_preview_link}` are filled in. Giveaway posts, a post with any other
+  placeholder, one that can't be scheduled, and every post of a project with no Product Line wait there as
+  drafts for **Approve & schedule**; so does a section imported without a project. A post already waiting or
+  published is skipped and one whose time has passed is left out, so importing again is safe. Items:
   `{ platform, brand, text, link, hashtags, proposed_at ("YYYY-MM-DD HH:MM", Chicago),
   pillar, giveaway, title }`. Only `threads` and `facebook` are accepted; `instagram`
   is refused "needs an image" (make a Priorities task to create the image instead).
@@ -371,12 +380,12 @@ one file that seeds every app at once. **Choose File** also takes several files 
   `api.php?action=importthreads` (same URL and token as `content-sync`, action swapped;
   `$content_threads_api_url` in `config/db.php` overrides it). Each post is
   `{ title, text, scheduled_at ("YYYY-MM-DD HH:MM", Chicago) }`, or `parts` in place of `text` for a
-  chain (the link goes in the last part, which Threads shows as the first reply). They land on the
-  Content app's **Posts** page as **drafts** with that time proposed; **Show → Imported drafts →
-  Approve & schedule all shown** schedules the set. A post already waiting is skipped and one whose
+  chain (the link goes in the last part, which Threads shows as the first reply). They are **scheduled** on the
+  Content app's **Posts** page at that time (since 2026-12-29; drafts before); one that can't be scheduled waits
+  there as an imported draft. A post already waiting or already published is skipped and one whose
   time has passed is left out, so importing a bundle again is safe. The bare `Threads Posts.json` also works
   here, alone or chosen beside `Project Data.json`. Uploading it in the Content app (Posts →
-  Import Posts JSON…) schedules the posts at once instead. The Threads posts belong only here:
+  Import Posts JSON…) does the same. The Threads posts belong only here:
   never repeat them in `post_drafts` or `content_calendar`. Full format: the Content app's
   `docs/posts-import.md`.
 
