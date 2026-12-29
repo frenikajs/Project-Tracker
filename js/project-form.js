@@ -214,6 +214,12 @@ function applyEscapeRoomFields(type) {
     else                                                hide = hiddenForPrintables(inputId) || hiddenForDigital(inputId) || hiddenForBook(inputId);
     document.getElementById(groupId).style.display = hide ? 'none' : '';
   });
+  // The Special Page belongs to special projects: hidden while Special Project
+  // is unticked, unless a link is already saved (so it can still be cleared).
+  if (!document.getElementById('isSpecial').checked
+      && document.getElementById('specialPage').value.trim() === '') {
+    document.getElementById('specialPageGroup').style.display = 'none';
+  }
   // The Etsy date and listing: never on a room; edited in the Etsy row while
   // the platforms section is on screen; otherwise shown unless a recorded
   // choice leaves Etsy out.
@@ -6822,6 +6828,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('isSpecial').addEventListener('change', () => {
     if (isEditMode && projectId) loadProjectTodos(projectId);
     renderSpecialMessage();
+    applyEscapeRoomFields(canonicalProductType(getProductType()));   // shows or hides Special Page
   });
   renderSpecialMessage();
 
