@@ -1,6 +1,6 @@
 <?php
 // ── /api/project-action-items.php?projectId=12 ────────────────────────────────
-// A project's Needs You list (js/needs-you.js on the project's summary and form):
+// A project's Needs You list (js/needs-you.js on the project form):
 // its open tasks in the SEPARATE Priorities DB, filed under category = project name
 // (marketing imports write them that way, api/marketing-sync.php), plus the campaign
 // tasks it shares (lib/campaigns.php). Rules in lib/needs-you.php.

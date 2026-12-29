@@ -315,8 +315,6 @@ async function showSummaryView() {
   document.getElementById('modalBackBtn').style.display = 'inline-flex';
   document.getElementById('modalTitle').textContent = 'Project Summary';
 
-  NeedsYou.load(document.getElementById('summaryNeedsYou'), currentProject.projectID);
-
   // Populate project fields immediately
   document.getElementById('summaryName').textContent    = currentProject.projectName;
 

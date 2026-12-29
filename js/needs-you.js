@@ -1,6 +1,5 @@
 // js/needs-you.js — a project's Needs You list: what a person still has to do for it.
-// Used by the grid's project summary (js/main.js) and the project form
-// (js/project-form.js), which both define showToast().
+// Used by the project form (js/project-form.js), which defines showToast().
 // Data: api/project-action-items.php, which reads and checks off Priorities tasks.
 
 const NeedsYou = (() => {

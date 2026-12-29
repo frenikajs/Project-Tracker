@@ -4061,7 +4061,7 @@ input[type="month"]::-webkit-date-and-time-value {
 }
 .idea-delete[hidden] { display: none; }
 
-/* Needs You (js/needs-you.js): a project's hand work, on its summary and its form */
+/* Needs You (js/needs-you.js): a project's hand work, on its form */
 .needs-note { margin: 0 0 8px; color: var(--text-secondary); font-size: 0.875rem; }
 .needs-group { padding: 9px 0; font-family: var(--font-display); font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .needs-group .needs-overdue { margin-left: 8px; font-size: 0.8rem; }
@@ -4077,4 +4077,3 @@ input[type="month"]::-webkit-date-and-time-value {
 .needs-due:not(.needs-overdue) { color: var(--text-secondary); }
 .needs-desc { margin: 8px 0 4px; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .needs-copy { margin: 6px 0; }
-.summary-needs { margin-bottom: 20px; }
