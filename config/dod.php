@@ -257,6 +257,22 @@ function isPuzzleBookType(?string $type): bool {
     return false;
 }
 
+// The printable scavenger hunts (2027-01-02): sold only on Etsy, with no landing
+// page and no Pinterest, blog, email or social posts, so neither the Landing page
+// row at Review nor the four marketing flags at Done is asked, and the grid's
+// badge does not ask for Pinterest. Everything else a standard product owes still
+// applies. Tested by NAME and not by profile, because sql/079 stored 'standard'
+// as this type's dodProfile. The online hunt keeps the standard rules. Mirrored
+// in js/dod.js. The old name 'Scavenger Hunt' is its alias.
+const ETSY_ONLY_TYPES = ['Printable Scavenger Hunt', 'Scavenger Hunt'];
+
+function isEtsyOnlyType(?string $type): bool {
+    foreach (ETSY_ONLY_TYPES as $t) {
+        if (strcasecmp(trim((string)$type), $t) === 0) return true;
+    }
+    return false;
+}
+
 // The products sold from their OWN website rather than Etsy: the Makers Profit
 // Calculator's features and the escape-room educator licence. They follow the
 // escape room's pattern (docs/Registry_Spec.md §4.2): no Etsy release date, no
@@ -517,8 +533,8 @@ function dodReviewMissingRules(array $p, ?array $d, array $ctx = []): array {
         && !dodHas($p['patreonReleaseDate'] ?? null)) $missing[] = 'Patreon release date';
     if (!dodHas($p['price']       ?? null)) $missing[] = 'Price';
     // Puzzles, printables and digital products have no landing page — see
-    // isPrintablesType() and isDigitalType().
-    if (!$noPage && !dodHas($p['landingPage'] ?? null)) $missing[] = 'Landing page';
+    // isPrintablesType() and isDigitalType(). Nor has a printable scavenger hunt.
+    if (!$noPage && !isEtsyOnlyType($d['productType'] ?? null) && !dodHas($p['landingPage'] ?? null)) $missing[] = 'Landing page';
     if (!dodHas($d['dropbox']     ?? null)) $missing[] = 'Dropbox';
     // A PUZZLE'S ETSY LISTING IS A **DONE** REQUIREMENT, NOT A REVIEW ONE — see
     // dodDoneMissing() below. Every other type still owes it before Review.
@@ -730,6 +746,8 @@ function dodDoneMissing(array $p, ?array $d, array $ctx = []): array {
         $live = dodDate($d['accessLiveDate'] ?? null);
         if ($live === '' || $live > dodToday($ctx)) $missing[] = 'Access live date reached';
     }
+    // A printable scavenger hunt has no marketing to confirm — see isEtsyOnlyType().
+    if (isEtsyOnlyType($d['productType'] ?? null)) return $missing;
     if (!dodTruthy($d['pinterest']   ?? null)) $missing[] = 'Pinterest';
     if (!dodTruthy($d['blog']        ?? null)) $missing[] = 'Blog';
     if (!dodTruthy($d['socialMedia'] ?? null)) $missing[] = 'Social media';
@@ -757,7 +775,8 @@ function dodMissing(string $target, array $p, ?array $d, array $ctx = []): array
 // Details row is missing, or canva / dropbox / mockUps / listing / pinterest is
 // empty, minus each profile's waivers: an elimination puzzle owes no mock-ups
 // (it ships as a PDF and the skill never makes one), and a product sold from
-// its own site (escape room, Calculator, Licence) owes no Etsy listing. A free
+// its own site (escape room, Calculator, Licence) owes no Etsy listing. A
+// printable scavenger hunt owes no Pinterest (isEtsyOnlyType()). A free
 // gift is never incomplete. Computed twice, here for lib/insights.php and as
 // SQL by dodIncompleteCaseSql() for api/projects.php, and both must agree.
 // The waivers key off the RAW stored type (no alias mapping), as the badge
@@ -793,7 +812,7 @@ function dodRecordIncomplete(array $p): bool {
         || trim((string)($p['dropbox'] ?? '')) === ''
         || (!$noMockUps && trim((string)($p['mockUps'] ?? '')) === '')
         || (!$noListing && trim((string)($p['listing'] ?? '')) === '')
-        || (int)($p['pinterest'] ?? 0) === 0;
+        || (!isEtsyOnlyType($p['productType'] ?? null) && (int)($p['pinterest'] ?? 0) === 0);
 }
 
 // The stored type names whose profile waives mock-ups / the listing, for the
@@ -834,7 +853,8 @@ function dodIncompleteCaseSql(PDO $pdo, string $freeOnSql, string $platformsSql 
       -- ...and for a project whose chosen platforms leave Etsy out (sql/062).
       WHEN IFNULL(d.listing, '') = '' AND IFNULL(d.productType, '') NOT IN (" . $in($w['listing']) . ")
            AND ($platformsSql IS NULL OR FIND_IN_SET('etsy', REPLACE($platformsSql, ' ', '')) > 0) THEN 1
-      WHEN IFNULL(d.pinterest, 0) = 0 THEN 1
+      -- Pinterest is waived for the printable scavenger hunts.
+      WHEN IFNULL(d.pinterest, 0) = 0 AND IFNULL(d.productType, '') NOT IN (" . $in(ETSY_ONLY_TYPES) . ") THEN 1
       ELSE 0
     END";
 }

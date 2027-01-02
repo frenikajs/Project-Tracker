@@ -290,6 +290,8 @@ A different kind of project with its own Definition of Done (`dodEscapeRoomRevie
 
 Server-authoritative in `config/dod.php` (client mirror in `js/dod.js` for instant UI feedback; both must stay in sync). Gates forward Kanban moves. **The store rows depend on the eCommerce Platforms list:** a store that isn't listed is not asked about. A project that has never recorded its stores is graded as an Etsy product.
 
+**A Printable Scavenger Hunt** is sold only on Etsy and has no marketing, so it is never asked for a Landing page (Review), the four marketing flags (Done) or Pinterest (the grid's `!` badge). `ETSY_ONLY_TYPES` in both files; the Online Scavenger Hunt keeps the standard rules.
+
 **To reach Review (a standard product):**
 
 | Row | Asked when |

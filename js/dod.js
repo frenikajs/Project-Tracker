@@ -150,6 +150,15 @@ function isPuzzleBookType(type) {
   return PUZZLE_BOOK_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
 }
 
+// The printable scavenger hunts: sold only on Etsy, with no landing page and no
+// marketing posts, so neither the Landing page row nor the four marketing flags
+// is asked. Mirrors ETSY_ONLY_TYPES / isEtsyOnlyType() in config/dod.php.
+const ETSY_ONLY_TYPES = ['Printable Scavenger Hunt', 'Scavenger Hunt'];
+
+function isEtsyOnlyType(type) {
+  return ETSY_ONLY_TYPES.some(t => t.toLowerCase() === String(type ?? '').trim().toLowerCase());
+}
+
 // The products sold from their own website (Calculator, Licence): the escape
 // room's rules minus Room #. Mirrors OWN_SITE_TYPES / isOwnSiteType() in
 // config/dod.php.
@@ -333,8 +342,8 @@ function dodReviewChecklistRules(v) {
   }
   list.push({ label: 'Price', met: dodHas(v.price) });
   // Printables and digital products have no landing page either — see
-  // isPrintablesType() and isDigitalType().
-  if (!isPuzzle && profile !== 'printable' && profile !== 'digital') {
+  // isPrintablesType() and isDigitalType(). Nor has a printable scavenger hunt.
+  if (!isPuzzle && profile !== 'printable' && profile !== 'digital' && !isEtsyOnlyType(v.productType)) {
     list.push({ label: 'Landing page', met: dodHas(v.landingPage) });
   }
   list.push({ label: 'Dropbox', met: dodHas(v.dropbox) });
@@ -471,6 +480,8 @@ function dodDoneExtraChecklist(v) {
     const live = dodDate(v.accessLiveDate);
     list.push({ label: 'Access live date reached', met: live !== '' && live <= dodToday() });
   }
+  // A printable scavenger hunt has no marketing to confirm — see isEtsyOnlyType().
+  if (isEtsyOnlyType(v.productType)) return list;
   list.push(
     { label: 'Pinterest',    met: dodTruthy(v.pinterest) },
     { label: 'Blog',         met: dodTruthy(v.blog) },
